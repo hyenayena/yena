@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import {readFile} from 'node:fs/promises';
+import {readFile, realpath, stat} from 'node:fs/promises';
+import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {register} from 'tsx/esm/api';
 import type {BuildInfo, HeadlessMain, Logger, ModuleMain, StartupAlert} from './api.js';
@@ -92,16 +93,30 @@ async function rootInfo(): Promise<NonNullable<BuildInfo['root']>> {
 	return {mode: runningMode(root, state), path: root, workCopy: state.devRoot};
 }
 
-async function buildInfo(modules: {manifest: Manifest}[]): Promise<BuildInfo> {
+async function moduleSkill(dir: string, rel: string | undefined): Promise<string | undefined> {
+	if (rel === undefined) return undefined;
+	try {
+		const base = await realpath(dir);
+		const file = await realpath(path.join(dir, rel));
+		return file.startsWith(base + path.sep) && (await stat(file)).isFile() ? file : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+async function buildInfo(modules: {dir: string; manifest: Manifest}[]): Promise<BuildInfo> {
+	const entries = await Promise.all(
+		modules.map(async m => {
+			const credentials = m.manifest.credentials ?? {};
+			const declared = Object.keys(credentials).length > 0 && {credentials: {...credentials}};
+			const skill = await moduleSkill(m.dir, m.manifest.skill);
+			return {name: m.manifest.name, version: m.manifest.version, ...declared, ...(m.manifest.category && {category: m.manifest.category}), ...(skill && {skill})};
+		}),
+	);
 	return {
 		version: await hostVersion(),
 		root: await rootInfo(),
-		modules: modules
-			.map(m => {
-				const credentials = m.manifest.credentials ?? {};
-				const declared = Object.keys(credentials).length > 0 && {credentials: {...credentials}};
-				return {name: m.manifest.name, version: m.manifest.version, ...declared};
-			})
+		modules: entries
 			.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
 	};
 }

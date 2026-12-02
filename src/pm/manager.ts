@@ -605,6 +605,7 @@ export type ModuleStatus = {
 	name: string;
 	version?: string;
 	description?: string;
+	category?: string;
 	source?: string;
 	commit?: string;
 	state: 'ok' | 'missing' | 'untracked' | 'broken' | 'incompatible';
@@ -638,7 +639,7 @@ export async function list(): Promise<ModuleStatus[]> {
 			try {
 				const m = await readManifest(dir);
 				const reasons = reasonsByDir.get(dir);
-					const shown = {...base, version: m.version, description: m.description};
+					const shown = {...base, version: m.version, description: m.description, ...(m.category && {category: m.category})};
 					result.push(reasons ? {...shown, state: 'incompatible', error: reasons.join('; ')} : {...shown, state: entry ? 'ok' : 'untracked'});
 			} catch (error) {
 				result.push({...base, state: 'broken', error: (error as Error).message});

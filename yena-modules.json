@@ -3,77 +3,77 @@
 		"account": {
 			"source": "account",
 			"version": "0.9.0",
-			"commit": "26676f69d13bd403a7d2891dee0a38083120f34d"
+			"commit": "e6bce0250e1247030b4d30e289b84a16cce0ecb7"
 		},
 		"chat": {
 			"source": "chat",
 			"version": "0.7.19",
-			"commit": "2b05b7bb855760db36d912872df3102ad5aadb78"
+			"commit": "5048844fddccc9adf44d57d750246735eb02f3b0"
 		},
 		"clan": {
 			"source": "clan",
 			"version": "0.1.3",
-			"commit": "09bff22210b51cff7189af3f7f65e2ec49713bd7"
+			"commit": "6460a67eed5ca4c10bad2822f9174367d6ea5396"
 		},
 		"claude": {
 			"source": "claude",
-			"version": "0.44.1",
-			"commit": "749bf249a21d9af4dcbecec6659d3bf48163c84d"
+			"version": "0.44.2",
+			"commit": "5b57704773d33f2000822f36921a90b10fc3c8cb"
 		},
 		"core": {
 			"source": "core",
 			"version": "0.23.22",
-			"commit": "db8ce86c3ed10c5adc63412fe6fe159c261f9c3c"
+			"commit": "d26dfed13b37567e24900e2f25c90f9359fbb01f"
 		},
 		"dev": {
 			"source": "dev",
 			"version": "0.8.1",
-			"commit": "057da4f899bc7321fd36b38b772b03bbb870ece2"
+			"commit": "d56dd180dbd1c3bfbd0ea234d2bc32ff25d907df"
 		},
 		"doer": {
 			"source": "doer",
 			"version": "0.1.0",
-			"commit": "edfceaa24283087873695bdde19856d37e996a46"
+			"commit": "cec2e39b5feca9143f293850ee217a1b43edac14"
 		},
 		"http": {
 			"source": "http",
 			"version": "0.4.5",
-			"commit": "37eed0c2d1f0cbe3f24cc16b6c3f2a202df8bc7c"
+			"commit": "949d84ed8fad001a3231f74729f660589f151060"
 		},
 		"interact": {
 			"source": "interact",
 			"version": "0.2.1",
-			"commit": "ead26631ac0dc52f100b2774207676ef05c6cb8d"
+			"commit": "39bdab2655c6150287ae8f6c8e0b3da4772dd60b"
 		},
 		"md": {
 			"source": "md",
 			"version": "0.1.2",
-			"commit": "42f6dd51102605cc62c574d9a8b66584a71c45c4"
+			"commit": "c111131e810f2a47778c423920ac0bfd93e268c8"
 		},
 		"project": {
 			"source": "project",
 			"version": "0.4.7",
-			"commit": "50a96c0b6249d355e52917771eea81f18264280b"
+			"commit": "1fefe798c71a8b59aac1c4643f1b5970dba52c51"
 		},
 		"rules": {
 			"source": "rules",
 			"version": "0.1.2",
-			"commit": "aae8ef3c478b9878b8e3fa4e367b03915c3c443d"
+			"commit": "669b7a3f878a7c54501cfd8e0c8a06d09d95974d"
 		},
 		"scheduler": {
 			"source": "scheduler",
 			"version": "0.7.0",
-			"commit": "c3247c2e1aece1056157a4d260894ee327f99bdf"
+			"commit": "d07076854358a0ffb7f9f519f6db3f2b82e6d49e"
 		},
 		"task": {
 			"source": "task",
 			"version": "0.10.5",
-			"commit": "9085c20b19e8029c6ee38e119e0e446306337ff5"
+			"commit": "c54389ad13195104bacc4230e6c41110a5d87c11"
 		},
 		"web": {
 			"source": "web",
 			"version": "0.1.3",
-			"commit": "4c699d324b8d4b4ec606821a170ae02ece4309bf"
+			"commit": "61061d17a06326a0ab2680c671a056cf4942c075"
 		}
 	}
 }

@@ -20,7 +20,14 @@ export type Manifest = {
 	credentials?: Record<string, CredentialAccess>;
 	export?: ModuleExportRules;
 	host?: string;
+	category?: ModuleCategory;
+	skill?: string;
 };
+
+// A formal label for schemes and listings (the concept's module categories); it changes nothing at run time.
+export const MODULE_CATEGORIES = ['io', 'dev', 'calc', 'connector', 'storage', 'integration', 'ui', 'system'] as const;
+export type ModuleCategory = (typeof MODULE_CATEGORIES)[number];
+const SKILL_PATH = /^(?:[A-Za-z0-9._-]+\/)*SKILL\.md$/;
 
 const DEP_FIELDS = new Set(['source', 'version', 'optional']);
 export const MODULE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
@@ -109,6 +116,12 @@ function validate(data: unknown): Manifest {
 			fail((error as Error).message);
 		}
 	}
+	if (m.category !== undefined && !(MODULE_CATEGORIES as readonly unknown[]).includes(m.category)) {
+		fail(`"category" is one of ${MODULE_CATEGORIES.join(', ')}`);
+	}
+	if (m.skill !== undefined && (typeof m.skill !== 'string' || !SKILL_PATH.test(m.skill) || m.skill.split('/').some(s => s === '.' || s === '..'))) {
+		fail('"skill" is the relative path of a SKILL.md inside the module, e.g. "SKILL.md" or "skills/use/SKILL.md"');
+	}
 	if (m.host !== undefined && (typeof m.host !== 'string' || !parseRange(m.host))) {
 		fail('"host" must be a version range: "^x.y.z" or "x.y.z"');
 	}
@@ -125,5 +138,7 @@ function validate(data: unknown): Manifest {
 		credentials: Object.fromEntries(kinds) as Record<string, CredentialAccess>,
 		...(exportRules && {export: exportRules}),
 		...(m.host !== undefined && {host: m.host as string}),
+		...(m.category !== undefined && {category: m.category as ModuleCategory}),
+		...(m.skill !== undefined && {skill: m.skill as string}),
 	};
 }

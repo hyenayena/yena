@@ -95,3 +95,14 @@ test('host is an optional version range', async () => {
 		await assert.rejects(readManifest(await manifestWith({host: bad})), /"host" must be a version range/);
 	}
 });
+
+test('category is one of the known labels and skill a relative SKILL.md inside the module', async () => {
+	const m = await readManifest(await manifestWith({category: 'connector', skill: 'skills/use/SKILL.md'}));
+	assert.equal(m.category, 'connector');
+	assert.equal(m.skill, 'skills/use/SKILL.md');
+	assert.equal((await readManifest(await manifestWith({}))).category, undefined);
+	await assert.rejects(readManifest(await manifestWith({category: 'magic'})), /"category" is one of io, dev/);
+	for (const skill of ['/abs/SKILL.md', '../x/SKILL.md', 'a/../SKILL.md', 'README.md', 3, 'skills//SKILL.md']) {
+		await assert.rejects(readManifest(await manifestWith({skill})), /"skill" is the relative path/, String(skill));
+	}
+});
