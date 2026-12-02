@@ -13,7 +13,7 @@ import {terminalText} from './log/sanitize.js';
 import {readMode, runningMode} from './mode.js';
 import {createModeCommand} from './mode-command.js';
 import {modCommand} from './pm/command.js';
-import {rulesLayout, createRulesSlot} from './rules-provider.js';
+import {rulesLayout, createRulesSlot, RULES_MODULE} from './rules-provider.js';
 import {install, dataDir, moduleDataDir, RefusedInstall, modulesDir, overlayDir, resolveModules, root, stateDir, type ResolvedModule} from './pm/manager.js';
 import type {Manifest} from './pm/manifest.js';
 import {registerModuleHooks} from './pm/module-hooks.js';
@@ -208,6 +208,10 @@ async function main() {
 		rules: rulesAccess(build),
 	});
 	logger.info('core loaded', {module: manifest.name, version: manifest.version});
+	if (!rulesSlot.current()) {
+		logger.warn('rules module not loaded');
+		console.warn(`Warning: the ${RULES_MODULE} module is not loaded, so the modules that need it are off and no module data can be exported; run: mod install ${RULES_MODULE}`);
+	}
 	await mod.default({
 		commands: [...hostCommands, ...plugins],
 		dataDir: await moduleDataDir(manifest.name),

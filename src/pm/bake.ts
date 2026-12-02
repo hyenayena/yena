@@ -3,6 +3,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readManifest} from './manifest.js';
 import {install, modulesDir, root} from './manager.js';
+import {REQUIRED_MODULES} from './required.js';
 import {run, type Log} from './run.js';
 import {dependencyProblems, problemText} from './versions.js';
 
@@ -30,7 +31,9 @@ export async function bakeModules(log: Log): Promise<ImageRecord> {
 	if (process.env.YENA_DATA) throw new Error('bakeModules runs at image build time, without YENA_DATA');
 	const local = await subdirs(modulesDir);
 	await install([], log);
-	if (!(await exists(path.join(modulesDir, 'core')))) await install(['core'], log);
+	const missing = [];
+	for (const name of REQUIRED_MODULES) if (!(await exists(path.join(modulesDir, name)))) missing.push(name);
+	if (missing.length > 0) await install(missing, log);
 	for (const name of local) {
 		const dir = path.join(modulesDir, name);
 		const manifest = await readManifest(dir);

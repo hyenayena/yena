@@ -140,10 +140,10 @@ test('readData and readCode fail closed without a rules provider', async () => {
 	const read = await reg.readData('a', limits);
 	assert.deepEqual(read.files, []);
 	assert.equal(read.defaultDeny, true);
-	assert.deepEqual(read.notes, ['the rules module is not installed, so no module data was exported']);
+	assert.deepEqual(read.notes, ['the rules module is not loaded, so no module data was exported']);
 	assert.equal((await reg.list())[0]!.exportList, undefined);
 	const carried = registry({modules: [a], dataRoot: root, provider: null}).reg;
-	await assert.rejects(carried.readCode('a', limits), /rules module is not installed/);
+	await assert.rejects(carried.readCode('a', limits), /rules module is not loaded/);
 });
 
 test('the provider decides the data filter and the import filter per item', async () => {

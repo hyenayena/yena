@@ -48,6 +48,10 @@ test('install, broken manifest and remove log pm lifecycle records', async () =>
 	assert.equal(warn?.level, 'warn');
 	assert.equal(warn?.fields?.dir, 'broken');
 
+	await assert.rejects(remove(['demo', 'rules'], () => {}), /rules is required and cannot be removed; update it with: mod update rules/);
+	assert.ok((await installedModules()).some(m => m.manifest.name === 'demo'), 'nothing is removed when one name is required');
+	await assert.rejects(remove(['core'], () => {}), /core is required/);
+
 	await remove(['demo'], () => {});
 	assert.ok(recs.some(r => r.msg === 'remove finished'));
 });
