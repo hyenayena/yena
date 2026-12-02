@@ -20,13 +20,6 @@ id_ed25519*
 secrets/
 credentials.json
 
-[deny write]
-/install.sh
-/compose.yaml
-/Dockerfile
-/seccomp.json
-/scripts/
-/modules/*/bin/
 **/.git/hooks/
 
 [ask write]
@@ -38,3 +31,9 @@ credentials.json
 /src/rules-provider.ts
 /src/pm/module-data.ts
 /src/pm/module-code.ts
+/install.sh
+/compose.yaml
+/Dockerfile
+/seccomp.json
+/scripts/
+/modules/*/bin/
