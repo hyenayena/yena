@@ -108,10 +108,12 @@ export function modListBlocks(modules: readonly ModuleStatus[], image: {builtAt:
 	const blocks: StyledBlock[] = [];
 	if (image) blocks.push({kind: 'line', spans: [{text: `Image built ${image.builtAt}`, tone: 'muted'}]});
 	const withState = modules.some(m => STATE_FLAG[m.state] !== undefined);
-	const head = ['Module', 'Version', ...(withOrigin ? ['Origin'] : []), ...(withState ? ['State'] : []), 'Source', 'Description'];
+	const withCategory = modules.some(m => m.category !== undefined);
+	const head = ['Module', 'Version', ...(withCategory ? ['Category'] : []), ...(withOrigin ? ['Origin'] : []), ...(withState ? ['State'] : []), 'Source', 'Description'];
 	const rows = modules.map(m => {
 		const source = m.source ? `${m.source}${m.commit ? ` @ ${m.commit.slice(0, 7)}` : ''}` : '';
 		const row: StyledCell[] = [{text: m.name, bold: true}, m.version ?? ''];
+		if (withCategory) row.push(m.category ? {text: m.category, tone: 'muted'} : '');
 		if (withOrigin) row.push(originCell(m));
 		if (withState) row.push(STATE_FLAG[m.state] ?? '');
 		row.push(source ? {text: source, tone: 'muted'} : '', m.description ? {text: m.description, tone: 'muted'} : '');

@@ -113,3 +113,11 @@ test('an active copy outside its dependency range is listed as not loaded with t
 	assert.ok(table.rows.some(r => JSON.stringify(r).includes('{"text":"not loaded","tone":"error"}')));
 	assert.ok(plainBlockLines(blocks).includes('needy: needy needs core ^0.15.0, installed 0.14.0; run "mod update core"'));
 });
+
+test('a Category column appears once a module declares one', () => {
+	const blocks = modListBlocks([{...core, category: 'ui'}], undefined, false);
+	const table = blocks[0]!;
+	if (table.kind !== 'table') return assert.fail();
+	assert.deepEqual(table.head, ['Module', 'Version', 'Category', 'Source', 'Description']);
+	assert.deepEqual(table.rows[0]?.[2], {text: 'ui', tone: 'muted'});
+});

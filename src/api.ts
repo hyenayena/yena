@@ -203,7 +203,8 @@ export type StartupAlert = {text: string; detail?: string};
 
 export type BuildInfo = {
 	version: string;
-	modules: {name: string; version: string; credentials?: Record<string, CredentialAccess>}[];
+	// skill: the absolute path of the module's SKILL.md (manifest "skill"), present only when the file exists inside the module.
+	modules: {name: string; version: string; credentials?: Record<string, CredentialAccess>; category?: string; skill?: string}[];
 	root?: {mode: 'image' | 'dev'; path: string; workCopy?: string};
 };
 
