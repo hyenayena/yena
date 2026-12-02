@@ -33,7 +33,7 @@
 		"doer": {
 			"source": "doer",
 			"version": "0.3.0",
-			"commit": "2e5e40852653b7717410042e68e487bac44cf2c1"
+			"commit": "aff6217b12ea9fc847f841d46420e1c09a7e8313"
 		},
 		"http": {
 			"source": "http",
