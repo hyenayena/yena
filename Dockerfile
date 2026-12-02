@@ -4,7 +4,7 @@ FROM node:24-alpine
 # applets, which lack downloads and grep -P / --include; python3 runs the chat's scripts and tools (packages go
 # into a venv under /tmp or a project: the image is read-only and Alpine's pip refuses system installs, PEP 668)
 RUN apk add --no-cache git openssh-client bash ripgrep bubblewrap socat curl grep python3 py3-pip tzdata
-# cargo (with rust) runs the Rust tests of modules (dev's cargo suites, e.g. modules/agent/host); release binaries are
+# cargo (with rust) runs the Rust tests of modules (dev's cargo suites, e.g. modules/doer/host); release binaries are
 # built only by each module's own CI. Crates are fetched into /root/.cargo (tmpfs) on first use.
 RUN apk add --no-cache cargo
 # Python libraries for the chat's small dev scripts, installed from apk because pip cannot write to the system
