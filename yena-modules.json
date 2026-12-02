@@ -72,8 +72,8 @@
 		},
 		"web": {
 			"source": "web",
-			"version": "0.2.0",
-			"commit": "65b705aac04a6baf57f3330be25cd4436c50d82b"
+			"version": "0.2.1",
+			"commit": "6679946648a910b4e4dd7876091a1a3eb10703a2"
 		}
 	}
 }
