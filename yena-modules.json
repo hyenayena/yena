@@ -32,8 +32,8 @@
 		},
 		"doer": {
 			"source": "doer",
-			"version": "0.1.0",
-			"commit": "cec2e39b5feca9143f293850ee217a1b43edac14"
+			"version": "0.2.0",
+			"commit": "54ead0547305566f1fd5c100a937bab47f668397"
 		},
 		"http": {
 			"source": "http",
@@ -42,8 +42,8 @@
 		},
 		"interact": {
 			"source": "interact",
-			"version": "0.2.1",
-			"commit": "39bdab2655c6150287ae8f6c8e0b3da4772dd60b"
+			"version": "0.2.2",
+			"commit": "7682704162d261dec61b18f39330f5b36a362f5c"
 		},
 		"md": {
 			"source": "md",
@@ -72,8 +72,8 @@
 		},
 		"web": {
 			"source": "web",
-			"version": "0.1.3",
-			"commit": "61061d17a06326a0ab2680c671a056cf4942c075"
+			"version": "0.2.0",
+			"commit": "65b705aac04a6baf57f3330be25cd4436c50d82b"
 		}
 	}
 }
