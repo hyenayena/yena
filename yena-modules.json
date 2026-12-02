@@ -27,8 +27,13 @@
 		},
 		"dev": {
 			"source": "dev",
-			"version": "0.8.0",
-			"commit": "67de2eb9fbd7760d72c8716da22760ced7871e2d"
+			"version": "0.8.1",
+			"commit": "057da4f899bc7321fd36b38b772b03bbb870ece2"
+		},
+		"doer": {
+			"source": "doer",
+			"version": "0.1.0",
+			"commit": "edfceaa24283087873695bdde19856d37e996a46"
 		},
 		"http": {
 			"source": "http",
