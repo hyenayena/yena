@@ -32,8 +32,8 @@
 		},
 		"doer": {
 			"source": "doer",
-			"version": "0.2.0",
-			"commit": "54ead0547305566f1fd5c100a937bab47f668397"
+			"version": "0.3.0",
+			"commit": "2e5e40852653b7717410042e68e487bac44cf2c1"
 		},
 		"http": {
 			"source": "http",
@@ -72,8 +72,8 @@
 		},
 		"web": {
 			"source": "web",
-			"version": "0.2.1",
-			"commit": "6679946648a910b4e4dd7876091a1a3eb10703a2"
+			"version": "0.2.2",
+			"commit": "24f84abbc1bd4ac33805905ca45ed79965150e3f"
 		}
 	}
 }
