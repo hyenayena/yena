@@ -40,7 +40,7 @@ export type RegistryDeps = {
 	rules?: () => RulesProvider | undefined;
 };
 
-const NO_RULES_NOTE = 'the rules module is not installed, so no module data was exported';
+const NO_RULES_NOTE = 'the rules module is not loaded, so no module data was exported';
 
 const COMMIT = /^[0-9a-f]{40}$/;
 const ACCOUNT = /^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -162,7 +162,7 @@ export function createModuleRegistry(overrides: Partial<RegistryDeps> = {}): Mod
 		const info = await infoOf(m, await deps.locksByOrigin());
 		if (!info.code.carry) throw new Error(`Module "${name}" can be installed from its source; its code is not carried`);
 		const provider = deps.rules?.();
-		if (!provider) throw new Error(`The rules module is not installed, so the code of "${name}" was not exported`);
+		if (!provider) throw new Error(`The rules module is not loaded, so the code of "${name}" was not exported`);
 		const filter = await provider.exportFilter(dirsOf(name, m.dir, m.manifest), 'code');
 		return readModuleCode(m.dir, limits, deps.log, filter);
 	}

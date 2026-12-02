@@ -17,6 +17,7 @@ async function writeModule(dir: string, manifest: Record<string, unknown>) {
 
 test('local copies run their install scripts, locked modules missing from the context are fetched, the record lists both', async () => {
 	await writeModule(path.join(home, 'modules', 'core'), {name: 'core', version: '1.0.0'});
+	await writeModule(path.join(home, 'modules', 'rules'), {name: 'rules', version: '0.1.0'});
 	await writeModule(path.join(home, 'modules', 'local'), {name: 'local', version: '0.2.0', install: 'touch installed'});
 	const src = path.join(home, 'src-remote');
 	await writeModule(src, {name: 'remote', version: '0.3.0', install: 'touch installed'});
@@ -28,7 +29,7 @@ test('local copies run their install scripts, locked modules missing from the co
 	assert.ok(existsSync(path.join(home, 'modules', 'remote', 'installed')));
 	assert.deepEqual(
 		record.modules.map(m => [m.name, m.version, m.from]),
-		[['core', '1.0.0', 'local'], ['local', '0.2.0', 'local'], ['remote', '0.3.0', 'lock']],
+		[['core', '1.0.0', 'local'], ['local', '0.2.0', 'local'], ['remote', '0.3.0', 'lock'], ['rules', '0.1.0', 'local']],
 	);
 	assert.equal(record.modules.find(m => m.name === 'remote')?.source, src);
 	assert.deepEqual(await readImageRecord(home), JSON.parse(await readFile(path.join(home, 'yena-image.json'), 'utf8')));

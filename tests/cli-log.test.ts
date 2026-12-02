@@ -16,6 +16,10 @@ async function makeHome(coreSource: string | null, plugin?: string) {
 		await mkdir(dir, {recursive: true});
 		await writeFile(path.join(dir, 'yena.json'), JSON.stringify({name: 'core', version: '1.0.0', runtime: 'node', entry: 'index.mjs'}));
 		await writeFile(path.join(dir, 'index.mjs'), coreSource);
+		const rules = path.join(home, 'modules', 'rules');
+		await mkdir(rules, {recursive: true});
+		await writeFile(path.join(rules, 'yena.json'), JSON.stringify({name: 'rules', version: '0.1.0', runtime: 'node', entry: 'index.mjs'}));
+		await writeFile(path.join(rules, 'index.mjs'), 'export default host => { host.registerRulesProvider({exportFilter: async () => undefined}); return []; };');
 	}
 	if (plugin !== undefined) {
 		const dir = path.join(home, 'modules', 'bad');
@@ -159,4 +163,13 @@ test('log.json sets the level; YENA_LOG_LEVEL overrides it', async () => {
 	const overridden = await withSetting();
 	assert.equal(runCli(overridden, {YENA_LOG_LEVEL: 'info'}).status, 0);
 	assert.ok(!(await records(overridden)).some(x => x.msg === 'core debug'));
+});
+
+test('an interactive start without the rules module warns once and logs it', async () => {
+	const home = await makeHome('export default () => {};');
+	await import('node:fs/promises').then(fs => fs.rm(path.join(home, 'modules', 'rules'), {recursive: true}));
+	const r = runCli(home);
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, 'Warning: the rules module is not loaded, so the modules that need it are off and no module data can be exported; run: mod install rules\n');
+	assert.ok((await records(home)).some(l => l.msg === 'rules module not loaded' && l.level === 'warn'));
 });

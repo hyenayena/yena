@@ -1,6 +1,6 @@
 # yena
 
-A terminal workspace with an assistant. yena is a small host that loads modules: the terminal UI and console (`core`), a chat that runs Claude Code through the Agent SDK (`claude`), projects, tasks, a scheduler, an encrypted credential store (`account`) and more. Everything runs in a Docker container.
+A terminal workspace with an assistant. yena is a small host that loads modules: the terminal UI and console (`core`) and the `.yenarules` engine (`rules`), both required, a chat that runs Claude Code through the Agent SDK (`claude`), projects, tasks, a scheduler, an encrypted credential store (`account`) and more. Everything runs in a Docker container.
 
 yena is an independent project. It is not made, endorsed or supported by Anthropic. It runs the unmodified Claude Code published by Anthropic.
 

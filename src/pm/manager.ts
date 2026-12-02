@@ -8,6 +8,7 @@ import {pathProblem} from './module-data.js';
 import {dependencyProblems, hostRangeProblem, loadableModules, problemKey, problemText, satisfies, type DependencyProblem, type ModuleVersion} from './versions.js';
 import {gitSshFor} from './git-ssh.js';
 import {compareVersions, pickCopy, type Copy, type ModuleOrigin} from './overlay.js';
+import {isRequiredModule} from './required.js';
 import {run, type Log} from './run.js';
 import {officialModuleName, parseSource, type Source} from './source.js';
 
@@ -531,6 +532,10 @@ export async function remove(names: string[], log: Log) {
 	const lock = await readLock(installLockPath);
 	const image = await imageLock();
 	pmLog().info('remove started', {specs: names.length, names});
+	for (const name of names) {
+		if (!isRequiredModule(name) || (overlayDir !== undefined && (await exists(path.join(modulesDir, name))))) continue;
+		throw new Error(`${name} is required and cannot be removed; update it with: mod update ${name}`);
+	}
 
 	for (const name of names) {
 		const dir = path.join(installDir, name);
