@@ -14,7 +14,8 @@ export type ViewHost = {
 	isHostKey(input: string, key?: {escape?: boolean; ctrl?: boolean}): boolean;
 };
 
-export type PrintAction = {line: number; copy: string};
+// A click on the line copies `copy`, or calls `press`; after `press` the transcript draws that print again, so its `render` can show the new state.
+export type PrintAction = {line: number; copy: string} | {line: number; press: () => void};
 
 export type RenderedPrint = {text: string; actions?: PrintAction[]};
 
@@ -37,6 +38,8 @@ export type MountControl = {
 	print?: (text: string, options?: PrintOptions) => void;
 	host?: ViewHost;
 	copyToClipboard?: (text: string) => boolean;
+	// Draws every print that has a `render` again, for state its `render` reads that changed elsewhere.
+	refresh?: () => void;
 };
 
 export type MountTarget = 'main' | 'panel';
