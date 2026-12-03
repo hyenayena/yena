@@ -19,7 +19,7 @@ One command installs yena (it needs the requirements above; the Docker daemon mu
 curl -fsSL https://raw.githubusercontent.com/hyenayena/yena/develop/install.sh | sh
 ```
 
-The installer checks git, Docker and Compose, asks for your projects folder (default `~/Projects`; `YENA_WORKPLACE=<dir>` presets it and skips the question), clones yena into `<folder>/yena`, builds the image and adds the `yena` command in `~/.local/bin`. Run it again to update: it fast-forwards the checkout (not when it has local changes or has diverged) and rebuilds the image; a running yena stops.
+The installer checks git, Docker and Compose, asks for your projects folder (default `~/Projects`; `YENA_WORKPLACE=<dir>` presets it and skips the question), clones yena into `<folder>/yena`, builds the image and adds the `yena` command in `~/.local/bin`. Run it again to update, or `./yena update` in the checkout: it fast-forwards the checkout (not when it has local changes or has diverged) and rebuilds the image; a running yena stops. After the app starts it looks for updates of yena and its modules in the background (once a day; `YENA_UPDATE_CHECK=off` turns it off) and says what to run: `./yena update` on the host for yena, `mod update <names>` in the app for modules.
 
 Or by hand:
 

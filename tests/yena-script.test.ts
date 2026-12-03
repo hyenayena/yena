@@ -1039,3 +1039,56 @@ test('settings in .env next to the script reach the container, only known names,
 	assert.ok(!start.includes('/evil'), 'the script keeps its own variables');
 	assert.equal(existsSync(path.join(fx.dir, 'pwned')) || existsSync(path.join(fx.elsewhere, 'pwned')), false, 'values are taken literally');
 });
+
+function gitIn(cwd: string, ...args: string[]) {
+	const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'init.defaultBranch=main', '-c', 'safe.directory=*', ...args], {cwd, encoding: 'utf8'});
+	assert.equal(r.status, 0, r.stderr);
+	return r.stdout;
+}
+
+/** The fixture as a clone of a bare remote, so update has something to pull from. */
+async function updateFixture() {
+	const fx = await makeFixture();
+	const remote = path.join(path.dirname(fx.dir), 'remote.git');
+	const other = path.join(path.dirname(fx.dir), 'other');
+	gitIn(path.dirname(fx.dir), 'init', '-q', '--bare', remote);
+	gitIn(fx.dir, 'init', '-q');
+	gitIn(fx.dir, 'add', 'yena');
+	gitIn(fx.dir, 'commit', '-q', '-m', 'one');
+	gitIn(fx.dir, 'remote', 'add', 'origin', remote);
+	gitIn(fx.dir, 'push', '-q', '-u', 'origin', 'HEAD:main');
+	gitIn(path.dirname(fx.dir), 'clone', '-q', remote, other);
+	await mkdir(path.join(fx.dir, '.yena', 'host'), {recursive: true});
+	await writeFile(path.join(fx.dir, '.yena', 'host', 'updates.json'), '{}');
+	return {fx, other};
+}
+
+test('update pulls, builds and recreates the container, and drops the cached offer', async () => {
+	const {fx, other} = await updateFixture();
+	await writeFile(path.join(other, 'new'), 'x');
+	gitIn(other, 'add', 'new');
+	gitIn(other, 'commit', '-q', '-m', 'two');
+	gitIn(other, 'push', '-q', 'origin', 'HEAD:main');
+	const r = run(fx, ['update']);
+	assert.equal(r.status, 0, r.stderr);
+	assert.ok(existsSync(path.join(fx.dir, 'new')), 'pulled');
+	assert.equal(existsSync(path.join(fx.dir, '.yena', 'host', 'updates.json')), false);
+	assert.deepEqual(await argsOf(fx), [['compose', 'build'], ['compose', 'up', '-d', '--force-recreate']]);
+});
+
+test('update with nothing new builds nothing', async () => {
+	const {fx} = await updateFixture();
+	const r = run(fx, ['update']);
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stdout, /yena is up to date/);
+	assert.deepEqual(await argsOf(fx), []);
+});
+
+test('update refuses a checkout with local changes and touches nothing', async () => {
+	const {fx} = await updateFixture();
+	await writeFile(path.join(fx.dir, 'yena'), '#!/bin/sh\n# edited\n' + (await readFile(path.join(fx.dir, 'yena'), 'utf8')).split('\n').slice(1).join('\n'));
+	const r = run(fx, ['update']);
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /local changes/);
+	assert.deepEqual(await argsOf(fx), []);
+});
