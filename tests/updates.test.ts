@@ -76,11 +76,11 @@ test('versions compare as numbers', () => {
 	assert.equal(newer('x', '1.0.0'), false);
 });
 
-test('the notice names what is new and the commands that update it', () => {
+test('the notice names what is new and the command that updates it', () => {
 	assert.equal(updateNotice({v: 1, checkedAt: 0, modules: [], failed: 2}), undefined);
 	const n = updateNotice({v: 1, checkedAt: 0, yena: {branch: 'origin/develop'}, modules: [{name: 'web', from: '0.3.1', to: '0.4.0'}, {name: 'doer', from: '0.6.1', to: '0.7.0'}], failed: 0});
 	assert.equal(n?.text, 'Updates: yena (new commits on origin/develop); web 0.3.1 → 0.4.0, doer 0.6.1 → 0.7.0');
-	assert.equal(n?.detail, 'yena: exit, then ./yena update on the host; modules: mod update web doer');
+	assert.equal(n?.detail, 'Run update to install them (yena restarts; update --check only lists them)');
 });
 
 test('a fresh cached report is shown at once and not checked again; off checks nothing', async () => {

@@ -21,7 +21,8 @@ import {createModuleRegistry} from './pm/registry.js';
 import {resolveInside} from './pm/paths.js';
 import {loadPlugins} from './pm/plugins.js';
 import {loadableModules} from './pm/versions.js';
-import {createReload, RELAUNCH_ENV, takeRelaunch} from './reload.js';
+import {createReload, RELAUNCH_ENV, takeRelaunch, UPDATE_STATUS} from './reload.js';
+import {createUpdateCommand} from './update-command.js';
 import {startUpdateCheck} from './updates.js';
 
 const CORE = 'core';
@@ -131,8 +132,18 @@ const rulesAccess = (build: BuildInfo) => ({
 	layout: async () => rulesLayout((await resolveModules()).modules, build.root?.path, dataDir),
 });
 const logOptions = {logger, stateDir, writable: process.env.YENA_DATA !== undefined};
+// Set once the app knows how it was started (relaunch) and where its checkout is (build info).
+let appReload: (() => void) | undefined;
+let appUpdate: (() => void) | undefined;
+let checkoutsNow: string[] = [root, '/workplace/yena'];
 const hostCommands = [
 	modCommand,
+	createUpdateCommand({
+		stateDir,
+		checkouts: () => checkoutsNow,
+		log: logger.child('updates'),
+		restarts: () => ({...(appUpdate && {updateYena: appUpdate}), ...(appReload && {reload: appReload})}),
+	}),
 	await createModeCommand({stateDir, codeRoot: root, writable: logOptions.writable, extraSettings: () => [logLevelSetting(logOptions)]}),
 	createLogCommand(logOptions),
 ];
@@ -142,6 +153,10 @@ installProcessHooks(logger);
 if (process.env.YENA_DATA) process.env.YENA_HOST_STATE = stateDir;
 
 const relaunch = takeRelaunch(process.env);
+if (relaunch) {
+	appReload = createReload({log: logger});
+	appUpdate = createReload({log: logger, status: UPDATE_STATUS});
+}
 
 const devChild = isDevChild(process.env) && process.send !== undefined;
 let ready = false;
@@ -215,6 +230,7 @@ async function main() {
 	}
 	// The checkout the user updates on the host: the dev working copy, the root in dev mode, or the container's copy.
 	const checkouts = [build.root?.workCopy, root, '/workplace/yena'].filter((d): d is string => typeof d === 'string');
+	checkoutsNow = checkouts;
 	const updates = await startUpdateCheck({stateDir, checkouts, events, log: logger.child('updates')}).catch(() => undefined);
 	if (updates) alerts.push(updates);
 	await mod.default({
@@ -225,7 +241,7 @@ async function main() {
 		modules: createModuleRegistry({hostVersion: build.version, log: logger.child('modules'), rules: rulesSlot.current}),
 		build,
 		...(alerts.length > 0 && {alerts}),
-		...(relaunch && {reload: createReload({log: logger})}),
+		...(appReload && {reload: appReload}),
 	});
 	await markReady();
 }

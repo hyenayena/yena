@@ -157,7 +157,7 @@ export async function readReport(stateDir: string): Promise<UpdateReport | undef
 	}
 }
 
-async function writeReport(stateDir: string, r: UpdateReport): Promise<void> {
+export async function writeReport(stateDir: string, r: UpdateReport): Promise<void> {
 	await mkdir(stateDir, {recursive: true});
 	const file = path.join(stateDir, FILE);
 	const tmp = `${file}.${randomUUID()}.tmp`;
@@ -168,17 +168,10 @@ async function writeReport(stateDir: string, r: UpdateReport): Promise<void> {
 /** What to tell the user, or nothing when everything is current. */
 export function updateNotice(r: UpdateReport): StartupAlert | undefined {
 	const parts: string[] = [];
-	const how: string[] = [];
-	if (r.yena) {
-		parts.push(`yena (new commits on ${r.yena.branch})`);
-		how.push('yena: exit, then ./yena update on the host');
-	}
-	if (r.modules.length > 0) {
-		parts.push(r.modules.map(m => `${m.name} ${m.from} → ${m.to}`).join(', '));
-		how.push(`modules: mod update ${r.modules.map(m => m.name).join(' ')}`);
-	}
+	if (r.yena) parts.push(`yena (new commits on ${r.yena.branch})`);
+	if (r.modules.length > 0) parts.push(r.modules.map(m => `${m.name} ${m.from} → ${m.to}`).join(', '));
 	if (parts.length === 0) return undefined;
-	return {text: `Updates: ${parts.join('; ')}`, detail: how.join('; ')};
+	return {text: `Updates: ${parts.join('; ')}`, detail: 'Run update to install them (yena restarts; update --check only lists them)'};
 }
 
 /** A cached report minus what was updated since (pulled commits, modules at the offered version); no network. */
