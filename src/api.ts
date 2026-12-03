@@ -68,7 +68,9 @@ export type CommandInfo = {
 	subcommands: CommandInfoSub[];
 };
 
-export type CommandConfirmRequest = {line: string; command: string; subcommand?: string; caller: string};
+// `question`: a running command asks the user something (CommandContext.confirm); always a prompt, never answered by
+// auto mode or an "always" approval.
+export type CommandConfirmRequest = {line: string; command: string; subcommand?: string; caller: string; question?: string};
 
 export type CommandRunRequest = {
 	line: string;
@@ -104,6 +106,9 @@ export type CommandContext = {
 	headless?: boolean;
 	showHelp?: (path?: string[]) => void;
 	caller?: string;
+	// Set for an assistant's run: asks the user a yes/no question while the command runs (false when it cannot ask).
+	// Unset when the user typed the line themselves.
+	confirm?: (question: string) => Promise<boolean>;
 };
 
 export type SettingOption = {
