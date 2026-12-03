@@ -1026,3 +1026,16 @@ test('YENA_STABLE is passed into the container', async () => {
 	const start = (await argsOf(fx))[1]!;
 	assert.ok(start.includes('YENA_STABLE'));
 });
+
+test('settings in .env next to the script reach the container, only known names, and nothing in the file runs', async () => {
+	const fx = await makeFixture();
+	await writeFile(
+		path.join(fx.dir, '.env'),
+		['# settings', 'YENA_STABLE=1', 'export YENA_COLOR="256"', 'YENA_LOG_LEVEL=debug # comment', 'YENA_HINTS=$(touch pwned)', 'YENA_STATUS_DIR=/evil', 'PATH=/nowhere', ''].join('\n'),
+	);
+	run(fx, ['yena']);
+	const start = (await argsOf(fx))[1]!.join(' ');
+	assert.ok(start.includes('YENA_STABLE') && start.includes('YENA_COLOR') && start.includes('YENA_LOG_LEVEL'), start);
+	assert.ok(!start.includes('/evil'), 'the script keeps its own variables');
+	assert.equal(existsSync(path.join(fx.dir, 'pwned')) || existsSync(path.join(fx.elsewhere, 'pwned')), false, 'values are taken literally');
+});
