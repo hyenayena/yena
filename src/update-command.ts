@@ -26,23 +26,30 @@ export function createUpdateCommand(deps: UpdateCommandDeps): Command {
 	return {
 		name: 'update',
 		description: 'Update yena and its modules to their latest versions',
-		usage: 'update [--check]',
-		options: [{name: '--check', description: 'Only show what is new'}],
+		usage: 'update [--check] [--yena-only]',
+		options: [
+			{name: '--check', description: 'Only show what is new'},
+			{name: '--yena-only', description: 'Only yena itself; the modules are neither checked nor updated'},
+		],
 		notes: [
 			'Looks for updates now, updates the modules that have a newer version (as mod update does), then restarts yena.',
 			'When yena itself has new commits the app exits and the yena script pulls them, builds the image, recreates the container (background chats stop) and starts yena again. That needs yena started with ./yena or ./yena start; otherwise run ./yena update on the host.',
+			'--yena-only skips the modules: only yena itself is checked and, with new commits, updated.',
 			'After the app starts it looks for updates once a day by itself (YENA_UPDATE_CHECK=off turns that off).',
 		],
 		agent: 'confirm',
 		run: async (args, ctx) => {
-			const checkOnly = args[0] === '--check';
-			if (args.length > (checkOnly ? 1 : 0)) throw usageError('Usage: update [--check]');
-			ctx.print('Looking for updates…');
-			const r = await (deps.check ?? checkUpdates)({checkouts: deps.checkouts(), log: deps.log});
-			await writeReport(deps.stateDir, r).catch(() => {});
+			const flags = new Set(args);
+			if (flags.size !== args.length || [...flags].some(a => a !== '--check' && a !== '--yena-only')) throw usageError('Usage: update [--check] [--yena-only]');
+			const checkOnly = flags.has('--check');
+			const yenaOnly = flags.has('--yena-only');
+			ctx.print(yenaOnly ? 'Looking for updates of yena…' : 'Looking for updates…');
+			const r = await (deps.check ?? checkUpdates)({checkouts: deps.checkouts(), log: deps.log, ...(yenaOnly && {modules: async () => []})});
+			// A yena-only check knows nothing new about the modules, so the cached report keeps what it had for them.
+			if (!yenaOnly) await writeReport(deps.stateDir, r).catch(() => {});
 			const failedNote = r.failed > 0 ? ` (${r.failed} could not be checked; see the log)` : '';
 			const news = describe(r);
-			if (news.length === 0) return ctx.print(`yena and its modules are up to date${failedNote}`);
+			if (news.length === 0) return ctx.print(`${yenaOnly ? 'yena is' : 'yena and its modules are'} up to date${failedNote}`);
 			ctx.print(news.join('\n') + failedNote);
 			if (checkOnly) return ctx.print('Run update to install them.');
 			if (r.modules.length > 0) {
@@ -52,7 +59,7 @@ export function createUpdateCommand(deps: UpdateCommandDeps): Command {
 				);
 			}
 			// The modules are on disk now; a fresh report keeps the start notice from offering them again.
-			await writeReport(deps.stateDir, {...r, modules: []}).catch(() => {});
+			if (!yenaOnly) await writeReport(deps.stateDir, {...r, modules: []}).catch(() => {});
 			const {updateYena, reload} = ctx.headless ? {} : deps.restarts();
 			if (r.yena) {
 				if (updateYena) {

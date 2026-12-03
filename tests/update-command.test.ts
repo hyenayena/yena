@@ -24,7 +24,7 @@ function setup(r: UpdateReport, restarts: {updateYena?: boolean; reload?: boolea
 		stateDir,
 		checkouts: () => [],
 		log: noopLog,
-		check: async () => r,
+		check: async d => (d.modules ? {...r, modules: (await d.modules()).map(m => ({name: m.name, from: m.version, to: m.version}))} : r),
 		updateModules: async names => void calls.push(`modules ${names.join(' ')}`),
 		restarts: () => ({
 			...(restarts.updateYena && {updateYena: () => void calls.push('update yena')}),
@@ -48,6 +48,7 @@ test('--check only lists what is new', async () => {
 	assert.match(s.lines.join('\n'), /yena: new commits on origin\/develop\nweb: 0\.2\.4 → 0\.2\.5/);
 	assert.deepEqual(s.calls, []);
 	await assert.rejects(Promise.resolve(s.command.run(['--check', 'x'], s.ctx)), /Usage: update/);
+	await assert.rejects(Promise.resolve(s.command.run(['--check', '--check'], s.ctx)), /Usage: update/);
 });
 
 test('modules only: updates exactly the newer ones, then reloads', async () => {
@@ -85,4 +86,20 @@ test('the update request exits with 76, a reload with 75', () => {
 		request();
 		assert.deepEqual(codes, [status]);
 	}
+});
+
+test('--yena-only leaves the modules alone and updates yena', async () => {
+	const s = setup(report({yena: {branch: 'origin/develop'}, modules: [{name: 'web', from: '0.2.4', to: '0.2.5'}]}), {updateYena: true, reload: true});
+	await s.command.run(['--yena-only'], s.ctx);
+	assert.deepEqual(s.calls, ['update yena']);
+	assert.equal(s.exited(), true);
+	assert.doesNotMatch(s.lines.join('\n'), /web/);
+	assert.equal(await readReport(s.stateDir), undefined, 'the cached report is not overwritten');
+});
+
+test('--yena-only with yena current says so and touches nothing', async () => {
+	const s = setup(report({modules: [{name: 'web', from: '0.2.4', to: '0.2.5'}]}), {updateYena: true, reload: true});
+	await s.command.run(['--yena-only', '--check'], s.ctx);
+	assert.equal(s.lines.at(-1), 'yena is up to date');
+	assert.deepEqual(s.calls, []);
 });
