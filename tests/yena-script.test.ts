@@ -269,7 +269,7 @@ for (const [name, shell] of SHELLS) {
 }
 
 test('status 143 (./yena kill) and 130 end the loop without a relaunch', async () => {
-	for (const code of [143, 130, 74, 76]) {
+	for (const code of [143, 130, 74, 77]) {
 		const fx = await makeFixture();
 		const r = run(fx, ['yena'], {STUB_EXITS_FILE: await exitsFile(fx, [code, 0]), STUB_FAIL_ON: 'dev'});
 		assert.equal(r.status, code);
@@ -1091,4 +1091,30 @@ test('update refuses a checkout with local changes and touches nothing', async (
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /local changes/);
 	assert.deepEqual(await argsOf(fx), []);
+});
+
+test('status 76 from the app updates yena (pull, build, recreate) and starts it again', async () => {
+	const {fx, other} = await updateFixture();
+	await writeFile(path.join(other, 'new'), 'x');
+	gitIn(other, 'add', 'new');
+	gitIn(other, 'commit', '-q', '-m', 'two');
+	gitIn(other, 'push', '-q', 'origin', 'HEAD:main');
+	const r = run(fx, ['yena'], {STUB_EXITS_FILE: await exitsFile(fx, [76, 0]), STUB_FAIL_ON: 'dev'});
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stderr, /^Updating yena\.\.\.\n/);
+	assert.match(r.stderr, /Starting yena again\.\.\.\n$/);
+	assert.ok(existsSync(path.join(fx.dir, 'new')), 'pulled');
+	const all = untrack((await argsOf(fx)).filter(a => !(a[0] === 'ps')));
+	const compose = all.filter(a => a[0] === 'compose');
+	assert.deepEqual(compose, [['compose', 'build'], ['compose', 'up', '-d', '--force-recreate']]);
+	assert.equal(all.filter(a => a.includes('dev')).length, 2, 'the app ran again');
+});
+
+test('a failed update from the app ends the loop with its status and does not start the app again', async () => {
+	const {fx} = await updateFixture();
+	await writeFile(path.join(fx.dir, 'yena'), (await readFile(path.join(fx.dir, 'yena'), 'utf8')) + '\n# edited\n');
+	const r = run(fx, ['yena'], {STUB_EXITS_FILE: await exitsFile(fx, [76, 0]), STUB_FAIL_ON: 'dev'});
+	assert.equal(r.status, 1);
+	assert.match(r.stderr, /local changes/);
+	assert.equal(untrack(await argsOf(fx)).filter(a => a.includes('dev')).length, 1);
 });

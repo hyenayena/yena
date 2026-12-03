@@ -443,6 +443,44 @@ watch_clipboard() {
 	done
 }
 
+# self_update: like the installer on an existing checkout (./yena update, and the app's update command through status
+# 76): never over local changes, only a fast-forward, then build and recreate the container. Returns its status.
+self_update() {
+	changes=$(git status --porcelain --untracked-files=no) || {
+		printf '%s\n' "Could not read the git status of $dir." >&2
+		return 1
+	}
+	if [ -n "$changes" ]; then
+		printf '%s\n' 'This checkout has local changes; commit or stash them, then run ./yena update again.' >&2
+		return 1
+	fi
+	before=$(git rev-parse HEAD)
+	git pull --ff-only || {
+		up_status=$?
+		hint 'Could not fast-forward: the checkout has diverged from its remote, or its branch tracks none. Update it with git, then ./yena build and ./yena rebuild.'
+		return "$up_status"
+	}
+	# The app's cached update offer (.yena/host/updates.json) is out of date now.
+	rm -f .yena/host/updates.json
+	if [ "$(git rev-parse HEAD)" = "$before" ]; then
+		printf '%s\n' 'yena is up to date.'
+		return 0
+	fi
+	printf '%s\n' 'Building the image, then recreating the container (a running yena app stops).'
+	docker compose build || {
+		up_status=$?
+		hint "Build failed (exit $up_status); the old container keeps running. Fix it, then ./yena build and ./yena rebuild."
+		return "$up_status"
+	}
+	check_checkout
+	docker compose up -d --force-recreate || {
+		up_status=$?
+		hint "Could not recreate the container (exit $up_status). Try ./yena rebuild."
+		return "$up_status"
+	}
+	printf '%s\n' 'yena updated.'
+}
+
 # run_tracked [--clipboard|--console] <command...>: --console asks for a terminal only when stdout is one too.
 run_tracked() {
 	tty=''
@@ -469,11 +507,22 @@ run_tracked() {
 		relaunch_env='-e YENA_RELAUNCH=1'
 		trap 'exit 130' INT
 	fi
-	# 75 is the app's reload status (src/reload.ts); only it loops, so a crash never restarts the app.
+	# 75 is the app's reload status and 76 its update request (src/reload.ts); only they loop, so a crash never
+	# restarts the app. A failed update ends the loop with its status.
 	while :; do
 		status=0
 		docker exec $PASS_ENV -e "YENA_STATUS_DIR=$STATUS_DIR" $clip_env $relaunch_env -i $tty yena sh -c "$TRACK_RUN" "$mark" "$@" || status=$?
-		[ -n "${RELAUNCH:-}" ] && [ "$status" -eq 75 ] || break
+		[ -n "${RELAUNCH:-}" ] || break
+		if [ "$status" -eq 76 ]; then
+			printf '%s\n' 'Updating yena...' >&2
+			self_update || {
+				status=$?
+				break
+			}
+			printf '%s\n' 'Starting yena again...' >&2
+			continue
+		fi
+		[ "$status" -eq 75 ] || break
 		printf '%s\n' 'Reloading yena...' >&2
 	done
 	if [ "$status" -eq 2 ] && [ -n "${SUGGEST_FOR:-}" ]; then
@@ -540,38 +589,8 @@ case $cmd in
 	restart) compose_hinted 'Restarted. ./yena logs follows its output.' '' restart ;;
 	build) compose_hinted 'Image built. Run ./yena rebuild to recreate the container from it.' '' build ;;
 	rebuild) compose_hinted 'Container recreated. Run ./yena to start the app.' '' up -d --force-recreate ;;
-	update)
-		# Like the installer on an existing checkout: never over local changes, only a fast-forward.
-		changes=$(git status --porcelain --untracked-files=no) || {
-			printf '%s\n' "Could not read the git status of $dir." >&2
-			exit 1
-		}
-		if [ -n "$changes" ]; then
-			printf '%s\n' 'This checkout has local changes; commit or stash them, then run ./yena update again.' >&2
-			exit 1
-		fi
-		before=$(git rev-parse HEAD)
-		git pull --ff-only || {
-			status=$?
-			hint 'Could not fast-forward: the checkout has diverged from its remote, or its branch tracks none. Update it with git, then ./yena build and ./yena rebuild.'
-			exit "$status"
-		}
-		# The app's cached update offer (.yena/host/updates.json) is out of date now.
-		rm -f .yena/host/updates.json
-		if [ "$(git rev-parse HEAD)" = "$before" ]; then
-			printf '%s\n' 'yena is up to date.'
-			hint 'Modules update in the app: mod update'
-			exit 0
-		fi
-		printf '%s\n' 'Building the image, then recreating the container (a running yena app stops).'
-		docker compose build || {
-			status=$?
-			hint "Build failed (exit $status); the old container keeps running. Fix it, then ./yena build and ./yena rebuild."
-			exit "$status"
-		}
-		check_checkout
-		compose_hinted 'yena updated. Run ./yena to start it; mod update in the app updates the modules.' '' up -d --force-recreate
-		;;
+	update) self_update ;;
+
 	kill)
 		if ! docker ps -q --filter 'name=^yena$' | grep -q .; then
 			printf '%s\n' 'The container is not running; nothing to stop.'
