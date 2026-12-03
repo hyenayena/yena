@@ -10,6 +10,14 @@ services:
     # The path is relative to this folder: the yena script runs compose from here.
     security_opt:
       - seccomp=./seccomp.json
+      # No process gains privileges through setuid files or file capabilities.
+      - no-new-privileges:true
+    # Raw sockets (spoofing on the Docker network), device nodes and audit writes are never needed. SETFCAP stays:
+    # bubblewrap needs it to map its user namespace.
+    cap_drop:
+      - NET_RAW
+      - MKNOD
+      - AUDIT_WRITE
     volumes:
       - ./.yena:/data
       # Default: the folder holding this checkout, with the other projects next to it.
@@ -35,6 +43,8 @@ services:
       - TERM=xterm-256color
       - YENA_DATA=/data
       - YENA_WEB_PORT=${YENA_WEB_PORT:-80}
+      # cloudflare behind a Cloudflare Tunnel: the client address and HTTPS come from its headers (web README).
+      - YENA_WEB_PROXY
       - ANTHROPIC_API_KEY
       - CLAUDE_CODE_OAUTH_TOKEN
 
