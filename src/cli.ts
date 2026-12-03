@@ -22,6 +22,7 @@ import {resolveInside} from './pm/paths.js';
 import {loadPlugins} from './pm/plugins.js';
 import {loadableModules} from './pm/versions.js';
 import {createReload, RELAUNCH_ENV, takeRelaunch} from './reload.js';
+import {startUpdateCheck} from './updates.js';
 
 const CORE = 'core';
 
@@ -212,6 +213,10 @@ async function main() {
 		logger.warn('rules module not loaded');
 		console.warn(`Warning: the ${RULES_MODULE} module is not loaded, so the modules that need it are off and no module data can be exported; run: mod install ${RULES_MODULE}`);
 	}
+	// The checkout the user updates on the host: the dev working copy, the root in dev mode, or the container's copy.
+	const checkouts = [build.root?.workCopy, root, '/workplace/yena'].filter((d): d is string => typeof d === 'string');
+	const updates = await startUpdateCheck({stateDir, checkouts, events, log: logger.child('updates')}).catch(() => undefined);
+	if (updates) alerts.push(updates);
 	await mod.default({
 		commands: [...hostCommands, ...plugins],
 		dataDir: await moduleDataDir(manifest.name),
