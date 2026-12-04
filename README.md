@@ -26,7 +26,7 @@ Or by hand:
 ```sh
 git clone https://github.com/hyenayena/yena.git
 cd yena
-./yena build   # builds the image; the official modules in yena-modules.json are fetched over https
+./yena build   # builds the image; the base modules in yena-modules.json are fetched over https
 ./yena         # starts the app (and the container, when it is not running)
 ```
 

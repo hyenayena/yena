@@ -107,6 +107,25 @@ test('a git checkout is carried when HEAD differs, it is dirty, or it has no com
 	assert.deepEqual(await carriedAt(head), {carry: true, reason: 'uncommitted changes'});
 });
 
+test('a module outside the lock is reproducible when it is a clean checkout of its official repository', async () => {
+	const m = await mkModule('web', '1.0.0');
+	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {cwd: m.dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']});
+	git('init', '-q');
+	git('add', '.');
+	git('commit', '-q', '-m', 'one');
+	const head = git('rev-parse', 'HEAD').trim();
+	const info = async () => (await registry({modules: [m]}).reg.list())[0]!;
+	assert.deepEqual((await info()).code, {carry: true, reason: 'not in the module lock'}, 'no remote');
+	git('remote', 'add', 'origin', 'https://github.com/someone/web.git');
+	assert.deepEqual((await info()).code, {carry: true, reason: 'not in the module lock'}, 'not the official repository');
+	git('remote', 'set-url', 'origin', 'git@github.com:hyenayena/web.git');
+	const ok = await info();
+	assert.deepEqual(ok.code, {carry: false});
+	assert.deepEqual(ok.lock, {source: 'web', version: '1.0.0', commit: head});
+	await writeFile(path.join(m.dir, 'wip.txt'), 'w');
+	assert.deepEqual((await info()).code, {carry: true, reason: 'not in the module lock'}, 'uncommitted changes');
+});
+
 test('readCode refuses a reproducible module and packs a carried one', async () => {
 	const clean = await mkModule('clean', '1.0.0');
 	const loose = await mkModule('loose', '1.0.0');

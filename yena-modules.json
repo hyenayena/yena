@@ -10,11 +10,6 @@
 			"version": "0.7.36",
 			"commit": "5a750a868fddbfc4997bf7b2864abc3b437d44e9"
 		},
-		"clan": {
-			"source": "clan",
-			"version": "0.1.3",
-			"commit": "6460a67eed5ca4c10bad2822f9174367d6ea5396"
-		},
 		"claude": {
 			"source": "claude",
 			"version": "0.46.0",
@@ -24,26 +19,6 @@
 			"source": "core",
 			"version": "0.23.29",
 			"commit": "5eb8ccc9d4f9f8c3f0d8deafb0c14ba4be3a02f1"
-		},
-		"dev": {
-			"source": "dev",
-			"version": "0.8.1",
-			"commit": "d56dd180dbd1c3bfbd0ea234d2bc32ff25d907df"
-		},
-		"doer": {
-			"source": "doer",
-			"version": "0.6.1",
-			"commit": "c04e2d333a3e674a2fb67be37330a3841e2bde54"
-		},
-		"http": {
-			"source": "http",
-			"version": "0.4.5",
-			"commit": "949d84ed8fad001a3231f74729f660589f151060"
-		},
-		"interact": {
-			"source": "interact",
-			"version": "0.2.2",
-			"commit": "7682704162d261dec61b18f39330f5b36a362f5c"
 		},
 		"md": {
 			"source": "md",
@@ -59,21 +34,6 @@
 			"source": "rules",
 			"version": "0.1.2",
 			"commit": "669b7a3f878a7c54501cfd8e0c8a06d09d95974d"
-		},
-		"scheduler": {
-			"source": "scheduler",
-			"version": "0.7.0",
-			"commit": "d07076854358a0ffb7f9f519f6db3f2b82e6d49e"
-		},
-		"task": {
-			"source": "task",
-			"version": "0.10.5",
-			"commit": "57da2afc42d6cb906358e07f805df959f40f029a"
-		},
-		"web": {
-			"source": "web",
-			"version": "0.2.4",
-			"commit": "fec151e371428aea0f4ec5687cc6065d6651395a"
 		}
 	}
 }

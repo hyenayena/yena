@@ -49,5 +49,6 @@ test('wrong line shapes are usage errors', async () => {
 	const ctx: CommandContext = {print() {}, clear() {}, exit() {}};
 	const usage = (error: Error & {kind?: string}) => error.kind === 'usage';
 	await assert.rejects(Promise.resolve(modCommand.run(['nope'], ctx)), usage);
-	await assert.rejects(Promise.resolve(modCommand.run(['lock', 'x'], ctx)), usage);
+	await assert.rejects(Promise.resolve(modCommand.run(['lock', '--x'], ctx)), usage);
+	await assert.rejects(Promise.resolve(modCommand.run(['lock', 'core', '--drop'], ctx)), usage);
 });
