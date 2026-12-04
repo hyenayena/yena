@@ -19,7 +19,18 @@ One command installs yena (it needs the requirements above; the Docker daemon mu
 curl -fsSL https://raw.githubusercontent.com/hyenayena/yena/develop/install.sh | sh
 ```
 
-The installer checks git, Docker and Compose, asks for your projects folder (default `~/Projects`; `YENA_WORKPLACE=<dir>` presets it and skips the question), clones yena into `<folder>/yena`, builds the image and adds the `yena` command in `~/.local/bin`. Run it again to update, or `./yena update` in the checkout: it fast-forwards the checkout (not when it has local changes or has diverged) and rebuilds the image; a running yena stops. After the app starts it looks for updates of yena and its modules in the background (once a day; `YENA_UPDATE_CHECK=off` turns it off) and offers `update` in the app: it updates the modules that have a newer version and, when yena itself has new commits, exits so the `./yena` script pulls them, rebuilds and starts yena again.
+The installer checks git, Docker and Compose, asks for your projects folder (default `~/Projects`; `YENA_WORKPLACE=<dir>` presets it and skips the question), clones yena into `<folder>/yena`, builds the image and adds the `yena` command in `~/.local/bin`. It asks where yena runs:
+
+- **This computer** (the default, also without a terminal): nothing more to set.
+- **A server** reached over the internet through a reverse proxy (Caddy, nginx, a Cloudflare Tunnel): it asks for the public address, whether Cloudflare proxies the domain and the proxy's Docker network, and writes them to `.env` (mode 0600; a value already there is kept): the web port (8080) only on `127.0.0.1`, or, on the proxy's network, not published at all. At the end it prints the proxy setup (a Caddy block with HSTS) and the next steps.
+
+Each answer can be preset, for an install without questions: `YENA_INSTALL_MODE=local|server`, `YENA_WEB_URL` (implies server), `YENA_WEB_PROXY=cloudflare`, `YENA_PROXY_NETWORK=<network>`, `YENA_WEB_PORT`, `YENA_WEB_PROXY_FROM` (web README), `YENA_APPARMOR=unconfined|keep`, e.g.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hyenayena/yena/develop/install.sh | YENA_WORKPLACE=/srv YENA_WEB_URL=https://yena.example.com YENA_WEB_PROXY=cloudflare YENA_PROXY_NETWORK=edge sh
+```
+
+On Linux it also warns when memory and swap are too small to build the image (with the commands for a swap file), and checks that the chat's Bash sandbox (bubblewrap) starts in the container: Ubuntu's `docker-default` AppArmor profile blocks it, and the installer then offers to turn AppArmor off for the yena container only (seccomp, `no-new-privileges` and the dropped capabilities stay). The proxy's network and that choice go into `compose.override.yaml` (not in git; one that exists is never changed). Run it again to update, or `./yena update` in the checkout: it fast-forwards the checkout (not when it has local changes or has diverged) and rebuilds the image; a running yena stops. After the app starts it looks for updates of yena and its modules in the background (once a day; `YENA_UPDATE_CHECK=off` turns it off) and offers `update` in the app: it updates the modules that have a newer version and, when yena itself has new commits, exits so the `./yena` script pulls them, rebuilds and starts yena again.
 
 Or by hand:
 

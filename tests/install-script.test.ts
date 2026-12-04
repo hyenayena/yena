@@ -21,8 +21,14 @@ exit 0
 const DOCKER_STUB = `#!/bin/sh
 echo "docker $*" >> "$STUB_LOG"
 case "$1 $2" in
-"compose version") exit "\${STUB_COMPOSE_EXIT:-0}" ;;
+"compose version")
+	if [ "$3" = --short ] && [ -n "\${STUB_COMPOSE_VERSION-}" ]; then echo "$STUB_COMPOSE_VERSION"; fi
+	exit "\${STUB_COMPOSE_EXIT:-0}" ;;
 esac
+if [ "$1" = run ]; then
+	case "$*" in *apparmor=unconfined*) exit "\${STUB_RUN_UNCONFINED_EXIT:-0}" ;; esac
+	exit "\${STUB_RUN_EXIT:-0}"
+fi
 if [ "$1" = info ]; then exit "\${STUB_INFO_EXIT:-0}"; fi
 exit 0
 `;
@@ -72,6 +78,10 @@ function run(fx: Fixture, extra: Record<string, string | undefined> = {}, opts: 
 		HOME: fx.home,
 		STUB_LOG: fx.log,
 		YENA_WORKPLACE: fx.work,
+		// The machine checks look at the real host only in the tests that ask for them.
+		YENA_INSTALL_MODE: 'local',
+		YENA_INSTALL_MEMINFO: '/nonexistent',
+		YENA_INSTALL_APPARMOR: '/nonexistent',
 	};
 	for (const [k, v] of Object.entries(extra)) {
 		if (v === undefined) delete env[k];
@@ -282,4 +292,104 @@ test('a fresh install works under busybox sh', {skip: busybox ? false : 'busybox
 	const r = run(fx, {}, {file: busybox, argv: ['sh', script]});
 	assert.equal(r.status, 0, r.out);
 	assert.ok(existsSync(path.join(fx.target, '.git')));
+});
+
+const SERVER = {YENA_INSTALL_MODE: 'server', YENA_WEB_URL: 'https://yena.example.com', YENA_WEB_PROXY: 'cloudflare', YENA_PROXY_NETWORK: 'edge', STUB_COMPOSE_VERSION: '2.30.1'};
+
+test('a local install writes no .env and no override', async () => {
+	const fx = await makeFixture();
+	const r = run(fx);
+	assert.equal(r.status, 0, r.out);
+	assert.ok(!existsSync(path.join(fx.target, '.env')));
+	assert.ok(!existsSync(path.join(fx.target, 'compose.override.yaml')));
+	assert.doesNotMatch(r.stdout, /Reverse proxy/);
+});
+
+test('a server install writes its settings to a private .env, joins the proxy network and prints the proxy setup', async () => {
+	const fx = await makeFixture();
+	const r = run(fx, SERVER);
+	assert.equal(r.status, 0, r.out);
+	const env = await readFile(path.join(fx.target, '.env'), 'utf8');
+	assert.equal(env, `YENA_WEB_BIND=127.0.0.1\nYENA_WEB_PORT=8080\nYENA_WEB_URL=https://yena.example.com\nYENA_WEB_PROXY=cloudflare\nYENA_WORKPLACE=${await realpath(fx.work)}\n`);
+	assert.equal((await stat(path.join(fx.target, '.env'))).mode & 0o777, 0o600);
+	const override = await readFile(path.join(fx.target, 'compose.override.yaml'), 'utf8');
+	assert.match(override, /networks:\n      - default\n      - edge\n    ports: !reset \[\]/);
+	assert.match(override, /\nnetworks:\n  edge:\n    name: edge\n    external: true\n/);
+	assert.doesNotMatch(override, /apparmor/);
+	assert.match(r.stdout, /yena\.example\.com \{\n.*Strict-Transport-Security.*\n\s+reverse_proxy yena:8080/);
+	assert.match(r.stdout, /YENA_WEB_PROXY_FROM/, 'warns that neighbours on the network could forge the headers');
+	assert.match(r.stdout, /web link/);
+});
+
+test('a value already in .env is kept, and an existing override is left as is', async () => {
+	const fx = await makeFixture();
+	await makeCheckout(fx.target);
+	await writeFile(path.join(fx.target, '.env'), 'YENA_WEB_PORT=9000\n');
+	await writeFile(path.join(fx.target, 'compose.override.yaml'), 'mine\n');
+	const r = run(fx, {...SERVER, YENA_WEB_PROXY_FROM: '172.30.0.2'});
+	assert.equal(r.status, 0, r.out);
+	const env = await readFile(path.join(fx.target, '.env'), 'utf8');
+	assert.match(env, /^YENA_WEB_PORT=9000\n/);
+	assert.doesNotMatch(env, /YENA_WEB_PORT=8080/);
+	assert.match(env, /YENA_WEB_PROXY_FROM=172\.30\.0\.2/);
+	assert.equal(await readFile(path.join(fx.target, 'compose.override.yaml'), 'utf8'), 'mine\n');
+	assert.match(r.stderr, /compose\.override\.yaml exists and was left as is/);
+	const yena = (await lines(fx)).filter(l => l.startsWith('yena '));
+	assert.deepEqual(yena, ['yena build', 'yena rebuild'], 'the container is recreated after the settings are written');
+	assert.doesNotMatch(r.stdout, /could forge/, 'no warning once YENA_WEB_PROXY_FROM is set');
+});
+
+test('a bad server answer stops before anything is cloned', async () => {
+	const fx = await makeFixture();
+	for (const bad of [{YENA_WEB_URL: 'https://x.example.com/path'}, {YENA_WEB_URL: "https://a'b"}, {YENA_PROXY_NETWORK: 'a b'}, {YENA_WEB_PROXY: 'nginx'}, {YENA_INSTALL_MODE: 'cloud'}]) {
+		const r = run(fx, {...SERVER, ...bad});
+		assert.equal(r.status, 1, JSON.stringify(bad));
+	}
+	assert.ok(!hasGit(await lines(fx)));
+});
+
+test('an old Compose keeps the port on 127.0.0.1 with a warning', async () => {
+	const fx = await makeFixture();
+	const r = run(fx, {...SERVER, STUB_COMPOSE_VERSION: '2.20.0'});
+	assert.equal(r.status, 0, r.out);
+	assert.doesNotMatch(await readFile(path.join(fx.target, 'compose.override.yaml'), 'utf8'), /reset/);
+	assert.match(r.stderr, /older than 2\.24/);
+});
+
+test('when AppArmor blocks the sandbox: unconfined goes to the override, keep warns, a sandbox broken anyway only warns', async () => {
+	const apparmor = await mkdtemp(path.join(tmpdir(), 'apparmor-'));
+	const blocked = {YENA_INSTALL_APPARMOR: apparmor, STUB_RUN_EXIT: '1'};
+
+	const yes = await makeFixture();
+	let r = run(yes, {...blocked, YENA_APPARMOR: 'unconfined'});
+	assert.equal(r.status, 0, r.out);
+	assert.match(await readFile(path.join(yes.target, 'compose.override.yaml'), 'utf8'), /security_opt:\n      - apparmor=unconfined/);
+
+	const no = await makeFixture();
+	r = run(no, {...blocked, YENA_APPARMOR: 'keep'});
+	assert.equal(r.status, 0, r.out);
+	assert.ok(!existsSync(path.join(no.target, 'compose.override.yaml')));
+	assert.match(r.stderr, /AppArmor stays on/);
+
+	const broken = await makeFixture();
+	r = run(broken, {...blocked, STUB_RUN_UNCONFINED_EXIT: '1'});
+	assert.match(r.stderr, /even without AppArmor/);
+	assert.ok(!existsSync(path.join(broken.target, 'compose.override.yaml')));
+
+	const fine = await makeFixture();
+	r = run(fine, {YENA_INSTALL_APPARMOR: apparmor});
+	assert.doesNotMatch(r.out, /AppArmor/);
+});
+
+test('little memory and no swap: a warning with the swap commands, and the install goes on', async () => {
+	const fx = await makeFixture();
+	const meminfo = path.join(fx.root, 'meminfo');
+	await writeFile(meminfo, 'MemTotal:         949000 kB\nMemFree: 1 kB\nSwapTotal:             0 kB\n');
+	let r = run(fx, {YENA_INSTALL_MEMINFO: meminfo});
+	assert.equal(r.status, 0, r.out);
+	assert.match(r.stderr, /926 MB of memory and 0 MB of swap/);
+	assert.match(r.stderr, /mkswap \/swapfile/);
+	await writeFile(meminfo, 'MemTotal:         949000 kB\nSwapTotal:        2097148 kB\n');
+	r = run(await makeFixture(), {YENA_INSTALL_MEMINFO: meminfo});
+	assert.doesNotMatch(r.stderr, /swap/);
 });
