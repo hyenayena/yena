@@ -18,7 +18,7 @@ import type {
 	RulesProvider,
 } from '../api.js';
 import {hostLog} from '../log/index.js';
-import {alignPinned, dataDir, imageVersionOf, locksByOrigin, resolveModules, type AlignItem, type ResolvedModule, type StagedModules} from './manager.js';
+import {alignPinned, dataDir, imageVersionOf, locksByOrigin, OFFICIAL_ORIGIN, resolveModules, type AlignItem, type ResolvedModule, type StagedModules} from './manager.js';
 import {hasControlChars} from './export-rules.js';
 import type {Manifest} from './manifest.js';
 import {readModuleCode} from './module-code.js';
@@ -92,6 +92,23 @@ async function carryReason(dir: string, manifest: Manifest, lock: ModuleLockInfo
 	return undefined;
 }
 
+/**
+ * A module outside the lock that is a clean checkout of its official repository is reproducible all the same: its
+ * source is its name and its commit its HEAD (as mod lock would record it). Anything else stays without a lock entry.
+ */
+async function checkoutLock(dir: string, manifest: Manifest): Promise<ModuleLockInfo | undefined> {
+	if (!(await exists(path.join(dir, '.git')))) return undefined;
+	try {
+		const origin = (await git(dir, ['remote', 'get-url', 'origin'])).trim();
+		if (OFFICIAL_ORIGIN.exec(origin)?.[1] !== manifest.name) return undefined;
+		const head = (await git(dir, ['rev-parse', 'HEAD'])).trim();
+		if (!COMMIT.test(head) || (await git(dir, ['status', '--porcelain'])).trim() !== '') return undefined;
+		return {source: manifest.name, version: manifest.version, commit: head};
+	} catch {
+		return undefined;
+	}
+}
+
 export function createModuleRegistry(overrides: Partial<RegistryDeps> = {}): ModuleRegistry {
 	const deps: RegistryDeps = {
 		resolveModules,
@@ -115,7 +132,7 @@ export function createModuleRegistry(overrides: Partial<RegistryDeps> = {}): Mod
 	}
 
 	async function infoOf(m: ResolvedModule, locks: Awaited<ReturnType<RegistryDeps['locksByOrigin']>>): Promise<ModuleInfo> {
-		const lock = lockFor(m, locks);
+		const lock = lockFor(m, locks) ?? (await checkoutLock(m.dir, m.manifest));
 		const reason = await carryReason(m.dir, m.manifest, lock);
 		const exportList = (await deps.rules?.()?.exportFilter(dirsOf(m.manifest.name, m.dir, m.manifest), 'data')) !== undefined;
 		return {

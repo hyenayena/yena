@@ -53,9 +53,15 @@ const subcommands: Subcommand[] = [
 	},
 	{
 		name: 'lock',
-		usage: 'mod lock',
-		description: "Record the modules of a working copy (versions and commits) in yena-modules.json",
-		notes: ['Only in dev mode; a checkout with uncommitted changes is skipped'],
+		usage: 'mod lock [name]… [--drop name…]',
+		description: 'Record the base modules of a working copy (versions and commits) in yena-modules.json',
+		args: [{name: 'name', description: 'A module to add to the base set'}],
+		options: [{name: '--drop', description: 'Take the named modules out of the base set'}],
+		notes: [
+			'The base set is what a fresh install builds into the image; every install adds the rest itself (mod install, import).',
+			'Records again the modules already in the lock and what they need; names add more, --drop takes some out. With no lock yet every module is recorded.',
+			'Only in dev mode; a checkout with uncommitted changes is skipped',
+		],
 		agent: 'confirm',
 	},
 	{
@@ -177,9 +183,13 @@ export const modCommand: Command = {
 				return remove(args, log);
 			case 'fix':
 				return fixVersions(parseFixArgs(args), log);
-			case 'lock':
-				if (args.length > 0) throw usageError('mod lock takes no arguments');
-				return lockRoot(log);
+			case 'lock': {
+				const cut = args.indexOf('--drop');
+				const add = cut < 0 ? args : args.slice(0, cut);
+				const drop = cut < 0 ? [] : args.slice(cut + 1);
+				if ([...add, ...drop].some(a => a.startsWith('-')) || (cut >= 0 && drop.length === 0)) throw usageError('Usage: mod lock [name]… [--drop name…]');
+				return lockRoot(log, {add, drop});
+			}
 			case 'list':
 			case 'ls': {
 				const modules = await list();

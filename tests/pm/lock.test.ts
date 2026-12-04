@@ -34,18 +34,40 @@ beforeEach(async () => {
 	out.length = 0;
 });
 
-test('records the version, the HEAD commit and the official source of each checkout', async () => {
+test('with no lock yet it records the version, the HEAD commit and the official source of each checkout', async () => {
 	const chat = await checkout('chat', '0.5.1', 'git@github.com:hyenayena/chat.git');
 	const other = await checkout('other', '1.0.0', 'https://example.com/x/other.git');
-	const kept = await checkout('kept', '2.0.0', 'https://example.com/x/kept.git');
-	await writeFile(lockFile, JSON.stringify({modules: {kept: {source: 'me/kept', version: '1.0.0', account: 'bot'}, ghost: {source: 'ghost', version: '1.0.0'}}}));
 	await lockRoot(log);
 	assert.deepEqual(await readLock(), {
 		chat: {source: 'chat', version: '0.5.1', commit: chat.head},
-		kept: {source: 'me/kept', version: '2.0.0', commit: kept.head, account: 'bot'},
 		other: {source: 'https://example.com/x/other.git', version: '1.0.0', commit: other.head},
 	});
 	assert.ok(out.includes(`✓ chat@0.5.1 ${chat.head.slice(0, 7)}`));
+});
+
+test('a lock is a base set: only its modules are recorded again (keeping source and account); gone ones drop out', async () => {
+	await checkout('chat', '0.5.1', 'git@github.com:hyenayena/chat.git');
+	await checkout('other', '1.0.0', 'https://example.com/x/other.git');
+	const kept = await checkout('kept', '2.0.0', 'https://example.com/x/kept.git');
+	await writeFile(lockFile, JSON.stringify({modules: {kept: {source: 'me/kept', version: '1.0.0', account: 'bot'}, ghost: {source: 'ghost', version: '1.0.0'}}}));
+	await lockRoot(log);
+	assert.deepEqual(await readLock(), {kept: {source: 'me/kept', version: '2.0.0', commit: kept.head, account: 'bot'}});
+	assert.ok(out.includes('· not in the base set: chat, other (mod lock <name> adds one)'));
+});
+
+test('names add to the base set with what they need; --drop takes out, but not what a kept module needs', async () => {
+	const core = await checkout('core', '1.0.0', 'https://github.com/hyenayena/core');
+	const web = await checkout('web', '1.0.0', 'https://github.com/hyenayena/web', {core: {source: 'core', version: '^1.0.0'}});
+	const doer = await checkout('doer', '1.0.0', 'https://github.com/hyenayena/doer', {web: {source: 'web', version: '^1.0.0'}});
+	await writeFile(lockFile, JSON.stringify({modules: {core: {source: 'core', version: '1.0.0'}}}));
+	await lockRoot(log, {add: ['doer']});
+	assert.deepEqual(Object.keys(await readLock()).sort(), ['core', 'doer', 'web']);
+	assert.equal((await readLock()).web!.commit, web.head);
+	await assert.rejects(lockRoot(log, {drop: ['web']}), /doer needs web, so it stays in the base set/);
+	await lockRoot(log, {drop: ['doer', 'web']});
+	assert.deepEqual(await readLock(), {core: {source: 'core', version: '1.0.0', commit: core.head}});
+	await assert.rejects(lockRoot(log, {add: ['nope']}), /there is no modules\/nope here/);
+	assert.ok(doer.head);
 });
 
 test('a checkout with uncommitted changes is skipped and keeps its old entry', async () => {
@@ -57,7 +79,7 @@ test('a checkout with uncommitted changes is skipped and keeps its old entry', a
 	assert.ok(out.includes('! clan has uncommitted changes; not locked'));
 	const lock = await readLock();
 	assert.deepEqual(lock.clan, {source: 'clan', version: '0.0.1', commit: 'abc'});
-	assert.equal(lock.chat!.source, 'chat');
+	assert.equal(lock.chat, undefined, 'chat is not in the base set');
 });
 
 test('an incompatible set is refused and the lock stays as it was', async () => {
