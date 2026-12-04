@@ -10,7 +10,7 @@ cd -- "$dir"
 # the script itself uses, so they work from the file too. A variable already set in the environment wins, as in
 # compose. Never sourced: KEY=VALUE lines taken literally (surrounding quotes dropped, " #" starts a comment in an
 # unquoted value), and only the names below, so the file cannot change the script's own variables.
-ENV_FILE_NAMES=' YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_UPDATE_CHECK YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
+ENV_FILE_NAMES=' YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_UPDATE_CHECK YENA_SERVE YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
 load_env_file() {
 	[ -f .env ] || return 0
 	cr=$(printf '\r')
@@ -33,17 +33,17 @@ load_env_file() {
 load_env_file
 
 TABLE='help|Show the list of commands
-up|Start the container in the background
+up|Start the container and the yena service in it (web server, doers, scheduler)
 down|Stop and remove the container
-restart|Restart the container (reload in the app restarts only the app)
+restart|Restart the container and its service (reload in a window restarts that window and the service)
 build|Build the image
 rebuild|Recreate the container (no image build; run build first)
 update|Update yena: git pull, build the image, recreate the container (modules: mod update in the app)
 ps|Container status
-logs|Container logs
-kill|Stop every yena process in the container (app and background chats)
-yena|Run the app (dev, via tsx; the default; reload in it starts it again)
-start|Run the compiled app from dist/ (reload in it starts it again)
+logs|Container logs: the output of the yena service
+kill|Stop every yena window and background chat in the container (the service starts again)
+yena|Open a yena window (dev, via tsx; the default; any number, sharing the service; reload starts it again)
+start|Open a yena window from the compiled dist/ (any number, sharing the service)
 sh|Open a shell in the container
 install|Install dependencies (npm install)
 typecheck|Check host types
@@ -121,6 +121,7 @@ YENA_HINTS=off|Do not print the hint: lines this script writes to stderr
 YENA_WEB_URL=<url>|Public address of yena's pages and /doer, e.g. https://yena.example.com
 YENA_WEB_PROXY=<proxy>|cloudflare behind a Cloudflare Tunnel: trust its client address and HTTPS
 YENA_UPDATE_CHECK=off|Do not look for yena and module updates after the app starts
+YENA_SERVE=off|No background service: each window runs the web server, doers and scheduler itself
 ENVS
 	printf '\nInside the container: npm run logs (last 200 log lines)\n'
 	# The completion script exports YENA_COMPLETION, so a child process can tell whether its shell loaded it.

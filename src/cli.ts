@@ -3,7 +3,7 @@ import {readFile, realpath, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {register} from 'tsx/esm/api';
-import type {BuildInfo, HeadlessMain, Logger, ModuleMain, StartupAlert} from './api.js';
+import type {BuildInfo, HeadlessMain, Logger, ModuleMain, ServiceHandler, StartupAlert} from './api.js';
 import {createCredentialBroker} from './credentials.js';
 import {clearDevFailure, devLaunchTarget, publicDevFailure, errorFailure, isDevChild, reportReady, resetTerminal, runDevChild, writeDevFailure} from './dev-launch.js';
 import {createEventBus} from './events.js';
@@ -22,10 +22,13 @@ import {resolveInside} from './pm/paths.js';
 import {loadPlugins} from './pm/plugins.js';
 import {loadableModules} from './pm/versions.js';
 import {createReload, RELAUNCH_ENV, takeRelaunch, UPDATE_STATUS} from './reload.js';
+import {connectService, startServiceServer, type ServiceConnection} from './service.js';
 import {createUpdateCommand} from './update-command.js';
 import {startUpdateCheck} from './updates.js';
 
 const CORE = 'core';
+// The status bin/serve starts the service again on at once (the same as a reload).
+const RESTART_STATUS = 75;
 
 register();
 
@@ -33,6 +36,8 @@ const argv = process.argv.slice(2);
 const runMode = argv[0] === '--run';
 const runArgs = argv[1] === '--' ? argv.slice(2) : argv.slice(1);
 const catalogMode = argv[0] === '--catalog';
+// The background service: the container's main process (bin/serve), which every window talks to.
+const serveMode = argv[0] === '--serve';
 const oneShot = runMode || catalogMode;
 
 const findCore = (modules: ResolvedModule[]) => modules.find(m => m.manifest.name === CORE);
@@ -41,7 +46,7 @@ async function ensureCore(logger: Logger): Promise<ResolvedModule[]> {
 	let {modules, skipped} = await resolveModules();
 	if (!findCore(modules)) {
 		if (catalogMode) throw new Error(`${CORE} is not installed`);
-		const print = (line: string) => (oneShot ? console.error(line) : console.log(line));
+		const print = (line: string) => (oneShot || serveMode ? console.error(line) : console.log(line));
 		logger.info('core missing, installing');
 		print('core is not installed, downloading…');
 		try {
@@ -153,8 +158,15 @@ installProcessHooks(logger);
 if (process.env.YENA_DATA) process.env.YENA_HOST_STATE = stateDir;
 
 const relaunch = takeRelaunch(process.env);
+// A window (and a one-shot run) sends the service commands to the background service when one runs.
+const service: ServiceConnection | undefined = serveMode || catalogMode ? undefined : await connectService().catch(() => undefined);
 if (relaunch) {
-	appReload = createReload({log: logger});
+	const reload = createReload({log: logger});
+	// A reload may follow new modules: the service starts again too, so both run the same code.
+	appReload = () => {
+		void service?.restart();
+		reload();
+	};
 	appUpdate = createReload({log: logger, status: UPDATE_STATUS});
 }
 
@@ -194,12 +206,12 @@ async function main() {
 		hasYenaData: process.env.YENA_DATA !== undefined,
 		tty: Boolean(process.stdout.isTTY),
 	});
-	if (catalogMode && argv.length > 1) {
-		throw Object.assign(new Error('--catalog takes no arguments'), {exitCode: 2});
+	if ((catalogMode || serveMode) && argv.length > 1) {
+		throw Object.assign(new Error(`${argv[0]} takes no arguments`), {exitCode: 2});
 	}
 	const modules = await ensureCore(logger);
 	const {dir, manifest} = findCore(modules) as ResolvedModule;
-	if (oneShot) return runHeadless(dir, manifest, modules);
+	if (oneShot || serveMode) return runHeadless(dir, manifest, modules);
 	if (!manifest.entry) throw new Error(`${CORE}/yena.json has no "entry"`);
 	const entry = await resolveInside(dir, manifest.entry, 'entry');
 
@@ -242,6 +254,7 @@ async function main() {
 		build,
 		...(alerts.length > 0 && {alerts}),
 		...(appReload && {reload: appReload}),
+		...(service && {service}),
 	});
 	await markReady();
 }
@@ -270,25 +283,48 @@ async function runHeadless(dir: string, manifest: Manifest, modules: ResolvedMod
 	});
 	const started = Date.now();
 	let status = 'ok';
+	const yena = {
+		commands: [...hostCommands, ...plugins],
+		dataDir: await moduleDataDir(manifest.name),
+		events,
+		log: logger.child('core'),
+		modules: createModuleRegistry({hostVersion: build.version, log: logger.child('modules'), rules: rulesSlot.current}),
+		build,
+		...(service && {service}),
+	};
+	if (serveMode) return runService(mod.default, yena, manifest);
 	await markReady();
 	try {
-		await mod.default(
-			{
-				commands: [...hostCommands, ...plugins],
-				dataDir: await moduleDataDir(manifest.name),
-				events,
-				log: logger.child('core'),
-				modules: createModuleRegistry({hostVersion: build.version, log: logger.child('modules'), rules: rulesSlot.current}),
-				build,
-			},
-			catalogMode ? {args: [], catalog: true} : {args: runArgs},
-		);
+		await mod.default(yena, catalogMode ? {args: [], catalog: true} : {args: runArgs});
 	} catch (error) {
 		status = 'error';
 		throw error;
 	} finally {
 		logger.info('headless run', {ms: Date.now() - started, status});
 	}
+}
+
+/** The service: core starts the service commands and hands over its handler; the socket keeps the process alive. */
+async function runService(main: HeadlessMain, yena: Parameters<HeadlessMain>[0], manifest: Manifest) {
+	let handler: ServiceHandler | undefined;
+	await main(yena, {args: [], serve: {listen: h => void (handler = h)}});
+	if (!handler) throw new Error(`${CORE} ${manifest.version} cannot run as the background service; update it with: mod update ${CORE}`);
+	const log = logger.child('service');
+	// The restart a window asks for ends the process; bin/serve starts it again at once.
+	const restart = () => {
+		process.exitCode = RESTART_STATUS;
+		setTimeout(() => process.exit(RESTART_STATUS), 300).unref();
+	};
+	await startServiceServer({handler, log, restart});
+	logger.info('service started', {modules: yena.commands.length});
+	console.error('yena service running');
+	await markReady();
+	const stop = () => {
+		log.info('service stopping');
+		process.exit(0);
+	};
+	process.once('SIGTERM', stop);
+	process.once('SIGINT', stop);
 }
 
 const finish = (code: number) => {
@@ -306,7 +342,7 @@ main().then(
 		const shown = terminalText(raw, 4 * 1024).split('\n').slice(0, 21);
 		console.error(`Error: ${shown.join('\n')}`);
 		const code = (error as {exitCode?: unknown} | null)?.exitCode === 2 ? 2 : 1;
-		if (oneShot || (devChild && !ready)) finish(code);
+		if (oneShot || serveMode || (devChild && !ready)) finish(code);
 		else process.exitCode = 1;
 	},
 );

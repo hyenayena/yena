@@ -278,11 +278,12 @@ test('status 143 (./yena kill) and 130 end the loop without a relaunch', async (
 	}
 });
 
-test('help describes reload for restart, yena and start', async () => {
+test('help describes the service, the windows and reload', async () => {
 	const fx = await makeFixture();
 	const r = run(fx, ['help']);
-	assert.match(r.stdout, /reload in the app restarts only the app/);
-	assert.match(r.stdout, /reload in it starts it again/);
+	assert.match(r.stdout, /reload in a window restarts that window and the service/);
+	assert.match(r.stdout, /any number, sharing the service; reload starts it again/);
+	assert.match(r.stdout, /YENA_SERVE=off/);
 });
 
 test('a tracked command stops its marked process group with the same mark it started with', async () => {

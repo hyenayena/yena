@@ -32,6 +32,8 @@ cd yena
 
 The checkout folder must be named `yena`. Its parent folder is mounted as `/workplace` (your projects); set `YENA_WORKPLACE=<dir>` to mount another folder. App data (settings, chat history, encrypted credentials) lives in `./.yena`, outside the image.
 
+The container runs the yena service in the background (`bin/serve`, restarted by itself and by Docker after a reboot): the web server, the doers' connections and the scheduler live there, so they keep working with no window open. `./yena` (or `./yena start`) opens a window to talk to yena; any number of windows can be open at once, in several terminals or ssh sessions, and they share the service: `web`, `doer` and `scheduler` run in it whichever window typed them. `reload` in a window restarts that window and the service; `./yena logs` shows the service's output. `YENA_SERVE=off` in `.env` (then `./yena rebuild`) goes back to every window running everything itself.
+
 `./yena help` lists the script's commands. Any other word runs a console line of the app, e.g. `./yena mod list` (`./yena console help` for the app's own help).
 
 ## Signing in

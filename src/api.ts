@@ -179,6 +179,9 @@ export type Command = {
 	notes?: string[];
 	subcommands?: Subcommand[];
 	autostart?: boolean;
+	// Runs in the background service (`--serve`, the container's main process) when one runs: its state (a
+	// server, connections, a timer) is shared by every window, which sends it the command instead of running it.
+	service?: boolean;
 	agent?: AgentPolicy;
 	settings?: SettingsTab;
 	run: (args: string[], ctx: CommandContext) => void | Promise<void>;
@@ -296,6 +299,27 @@ export type Yena = {
 	modules?: ModuleRegistry;
 	build?: BuildInfo;
 	reload?: () => void;
+	// Set in a window (and a one-shot run) while the background service runs: the service commands go there.
+	service?: ServiceClient;
+};
+
+/** A command a window sends to the background service. */
+export type ServiceRun = {name: string; args: string[]; caller?: string};
+
+/** What the service gives the command back to the window that sent it. */
+export type ServiceIo = {
+	print: (text: string) => void;
+	printStyled: (blocks: readonly StyledBlock[]) => void;
+	// Set when the window can ask its user (an assistant's run): the question is answered there.
+	confirm?: (question: string) => Promise<boolean>;
+	signal: AbortSignal;
+};
+
+export type ServiceHandler = (run: ServiceRun, io: ServiceIo) => Promise<void>;
+
+export type ServiceClient = {
+	/** Runs the command in the service, printing and asking through ctx; when the service is gone it throws an error with code 'ESERVICEDOWN' before anything ran. */
+	run: (run: ServiceRun, ctx: CommandContext) => Promise<void>;
 };
 
 export type GitSshResolver = (account: string) => Promise<string>;
@@ -360,6 +384,11 @@ export type ModulePlugin = (host: PluginHost) => Command[] | Promise<Command[]>;
 
 export type ModuleMain = (yena: Yena) => void | Promise<void>;
 
-export type HeadlessRequest = {args: string[]; catalog?: boolean};
+export type HeadlessRequest = {
+	args: string[];
+	catalog?: boolean;
+	// The background service: core starts the service commands and answers the windows through listen.
+	serve?: {listen: (handler: ServiceHandler) => void};
+};
 
 export type HeadlessMain = (yena: Yena, request: HeadlessRequest) => Promise<void>;
