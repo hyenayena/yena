@@ -2,13 +2,13 @@
 	"modules": {
 		"account": {
 			"source": "account",
-			"version": "0.9.0",
-			"commit": "e6bce0250e1247030b4d30e289b84a16cce0ecb7"
+			"version": "0.9.1",
+			"commit": "ad497de1fd270b81f23ca111f84b33d8dd4ceef9"
 		},
 		"chat": {
 			"source": "chat",
-			"version": "0.7.19",
-			"commit": "5048844fddccc9adf44d57d750246735eb02f3b0"
+			"version": "0.7.36",
+			"commit": "5a750a868fddbfc4997bf7b2864abc3b437d44e9"
 		},
 		"clan": {
 			"source": "clan",
@@ -17,13 +17,13 @@
 		},
 		"claude": {
 			"source": "claude",
-			"version": "0.44.2",
-			"commit": "5b57704773d33f2000822f36921a90b10fc3c8cb"
+			"version": "0.46.0",
+			"commit": "3057ce5a9c25933ca3ee2a5c194b692a3107c926"
 		},
 		"core": {
 			"source": "core",
-			"version": "0.23.22",
-			"commit": "d26dfed13b37567e24900e2f25c90f9359fbb01f"
+			"version": "0.23.29",
+			"commit": "5eb8ccc9d4f9f8c3f0d8deafb0c14ba4be3a02f1"
 		},
 		"dev": {
 			"source": "dev",
@@ -32,8 +32,8 @@
 		},
 		"doer": {
 			"source": "doer",
-			"version": "0.3.0",
-			"commit": "aff6217b12ea9fc847f841d46420e1c09a7e8313"
+			"version": "0.6.1",
+			"commit": "c04e2d333a3e674a2fb67be37330a3841e2bde54"
 		},
 		"http": {
 			"source": "http",
@@ -53,7 +53,7 @@
 		"project": {
 			"source": "project",
 			"version": "0.4.7",
-			"commit": "1fefe798c71a8b59aac1c4643f1b5970dba52c51"
+			"commit": "cfdd3d58c578b98e018bfeb85c08dcc93c5eafc8"
 		},
 		"rules": {
 			"source": "rules",
@@ -68,12 +68,12 @@
 		"task": {
 			"source": "task",
 			"version": "0.10.5",
-			"commit": "c54389ad13195104bacc4230e6c41110a5d87c11"
+			"commit": "57da2afc42d6cb906358e07f805df959f40f029a"
 		},
 		"web": {
 			"source": "web",
-			"version": "0.2.2",
-			"commit": "24f84abbc1bd4ac33805905ca45ed79965150e3f"
+			"version": "0.2.4",
+			"commit": "fec151e371428aea0f4ec5687cc6065d6651395a"
 		}
 	}
 }
