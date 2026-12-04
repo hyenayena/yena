@@ -10,7 +10,7 @@ cd -- "$dir"
 # the script itself uses, so they work from the file too. A variable already set in the environment wins, as in
 # compose. Never sourced: KEY=VALUE lines taken literally (surrounding quotes dropped, " #" starts a comment in an
 # unquoted value), and only the names below, so the file cannot change the script's own variables.
-ENV_FILE_NAMES=' YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_UPDATE_CHECK YENA_SERVE YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
+ENV_FILE_NAMES=' YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_WEB_PROXY_FROM YENA_UPDATE_CHECK YENA_SERVE YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
 load_env_file() {
 	[ -f .env ] || return 0
 	cr=$(printf '\r')
@@ -120,6 +120,7 @@ YENA_COLOR=<depth>|Colour depth of the app: truecolor, 256, 16 or none (default:
 YENA_HINTS=off|Do not print the hint: lines this script writes to stderr
 YENA_WEB_URL=<url>|Public address of yena's pages and /doer, e.g. https://yena.example.com
 YENA_WEB_PROXY=<proxy>|cloudflare behind a Cloudflare Tunnel: trust its client address and HTTPS
+YENA_WEB_PROXY_FROM=<ips>|Only these IPs or IPv4 CIDRs are the proxy (else any private address)
 YENA_UPDATE_CHECK=off|Do not look for yena and module updates after the app starts
 YENA_SERVE=off|No background service: each window runs the web server, doers and scheduler itself
 ENVS

@@ -50,6 +50,8 @@ services:
       - YENA_WEB_PORT=${YENA_WEB_PORT:-80}
       # cloudflare behind a Cloudflare Tunnel: the client address and HTTPS come from its headers (web README).
       - YENA_WEB_PROXY
+      # The proxy's own addresses (IPs or IPv4 CIDRs): only they may set the client address and HTTPS.
+      - YENA_WEB_PROXY_FROM
       # The public address links point to, e.g. https://yena.example.com (web README).
       - YENA_WEB_URL
       - ANTHROPIC_API_KEY
