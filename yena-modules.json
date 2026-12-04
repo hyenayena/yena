@@ -12,13 +12,13 @@
 		},
 		"claude": {
 			"source": "claude",
-			"version": "0.46.0",
-			"commit": "3057ce5a9c25933ca3ee2a5c194b692a3107c926"
+			"version": "0.46.1",
+			"commit": "52b5bf0505724f98837aa78ad9e346967ed0bcc4"
 		},
 		"core": {
 			"source": "core",
-			"version": "0.23.29",
-			"commit": "5eb8ccc9d4f9f8c3f0d8deafb0c14ba4be3a02f1"
+			"version": "0.23.30",
+			"commit": "44b99d64815f32bc5253f68a3a32d09e9c50c751"
 		},
 		"md": {
 			"source": "md",
