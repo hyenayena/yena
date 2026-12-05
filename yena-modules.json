@@ -2,18 +2,18 @@
 	"modules": {
 		"account": {
 			"source": "account",
-			"version": "0.9.1",
-			"commit": "ad497de1fd270b81f23ca111f84b33d8dd4ceef9"
+			"version": "0.9.2",
+			"commit": "b6755ff93aa0d3cd6136ae6be45c02d7714999be"
 		},
 		"chat": {
 			"source": "chat",
-			"version": "0.7.36",
-			"commit": "5a750a868fddbfc4997bf7b2864abc3b437d44e9"
+			"version": "0.7.38",
+			"commit": "a5ed79b6f499266805f56783c60ca19fb1dacd6d"
 		},
 		"claude": {
 			"source": "claude",
-			"version": "0.46.1",
-			"commit": "52b5bf0505724f98837aa78ad9e346967ed0bcc4"
+			"version": "0.46.2",
+			"commit": "a444e849ad9b846f6b7503f9b614ec9effee580c"
 		},
 		"core": {
 			"source": "core",
