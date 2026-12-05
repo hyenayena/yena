@@ -1,7 +1,7 @@
 import {lstat, mkdir, rm} from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
-import type {CommandContext, Logger, ServiceClient, ServiceHandler, StyledBlock} from './api.js';
+import type {Command, CommandContext, Logger, ServiceClient, ServiceHandler, StyledBlock} from './api.js';
 
 /**
  * The background service (`--serve`, the container's main process) and the windows talk over one unix socket in
@@ -278,6 +278,31 @@ export async function connectService(file: string = serviceSocket()): Promise<Se
 				send(socket, {t: 'restart'});
 				socket.end();
 			} catch {}
+		},
+	};
+}
+
+const CHANGES_MODULES = new Set(['install', 'i', 'update', 'up', 'remove', 'rm']);
+
+/** Whether a mod line changes the installed modules (help does not). */
+export function changesModules(args: readonly string[]): boolean {
+	const [sub, ...rest] = args;
+	return sub !== undefined && CHANGES_MODULES.has(sub) && !rest.some(a => a === '--help' || a === '-h' || a === 'help');
+}
+
+/**
+ * The mod command with a restart of the background service after a change, so it runs the modules just installed
+ * (it loaded them at its start; a window keeps its own code until reload). The chat it holds ends; reopen resumes it.
+ */
+export function restartingServiceAfterChange(command: Command, service: () => Pick<ServiceConnection, 'restart'> | undefined): Command {
+	return {
+		...command,
+		run: async (args, ctx) => {
+			await command.run(args, ctx);
+			const s = service();
+			if (!s || !changesModules(args)) return;
+			await s.restart();
+			ctx.print("Restarted yena's service so it runs the new modules (a chat open there ends; \"chat continue\" resumes it). Reload this window to use them here too.");
 		},
 	};
 }

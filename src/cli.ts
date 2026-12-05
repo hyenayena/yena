@@ -22,7 +22,7 @@ import {resolveInside} from './pm/paths.js';
 import {loadPlugins} from './pm/plugins.js';
 import {loadableModules} from './pm/versions.js';
 import {createReload, RELAUNCH_ENV, takeRelaunch, UPDATE_STATUS} from './reload.js';
-import {connectService, startServiceServer, type ServiceConnection} from './service.js';
+import {connectService, restartingServiceAfterChange, startServiceServer, type ServiceConnection} from './service.js';
 import {createUpdateCommand} from './update-command.js';
 import {startUpdateCheck} from './updates.js';
 
@@ -142,7 +142,8 @@ let appReload: (() => void) | undefined;
 let appUpdate: (() => void) | undefined;
 let checkoutsNow: string[] = [root, '/workplace/yena'];
 const hostCommands = [
-	modCommand,
+	// After a change the service starts again with the new modules (the window keeps its own until reload).
+	restartingServiceAfterChange(modCommand, () => service),
 	createUpdateCommand({
 		stateDir,
 		checkouts: () => checkoutsNow,
