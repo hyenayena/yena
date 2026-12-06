@@ -32,8 +32,8 @@
 		},
 		"rules": {
 			"source": "rules",
-			"version": "0.1.2",
-			"commit": "669b7a3f878a7c54501cfd8e0c8a06d09d95974d"
+			"version": "0.1.3",
+			"commit": "48f682d45087b7c782e5c874292a39676c4010cb"
 		}
 	}
 }
