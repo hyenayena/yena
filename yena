@@ -468,7 +468,8 @@ self_update() {
 		return "$up_status"
 	}
 	# The app's cached update offer (.yena/host/updates.json) is out of date now.
-	rm -f .yena/host/updates.json
+	# Not fatal: from a run as root the file can still be root's until the container is recreated (compose.yaml owner).
+	rm -f .yena/host/updates.json 2>/dev/null || true
 	if [ "$(git rev-parse HEAD)" = "$before" ]; then
 		printf '%s\n' 'yena is up to date.'
 		return 0
