@@ -5,7 +5,7 @@ FROM node:24-alpine
 # into a venv under /tmp or a project: the image is read-only and Alpine's pip refuses system installs, PEP 668)
 RUN apk add --no-cache git openssh-client bash ripgrep bubblewrap socat curl grep python3 py3-pip tzdata
 # cargo (with rust) runs the Rust tests of modules (dev's cargo suites, e.g. modules/doer/host); release binaries are
-# built only by each module's own CI. Crates are fetched into /root/.cargo (tmpfs) on first use.
+# built only by each module's own CI. Crates are fetched into ~/.cargo (the home is a tmpfs) on first use.
 RUN apk add --no-cache cargo
 # Python libraries for the chat's small dev scripts, installed from apk because pip cannot write to the system
 # Python (PEP 668); anything else still goes into a venv. jq and ruff are standalone binaries.
@@ -23,6 +23,9 @@ RUN printf '%s\n' \
 # (modules/account src/agent.ts). The file is in YENA_DATA, which the sandbox cannot write. It goes into the
 # main config: the sandbox hides /etc/ssh/ssh_config.d (Claude Code masks that folder, not the main file).
 RUN printf '\nInclude /data/account/ssh_config\n' >> /etc/ssh/ssh_config
+# The projects belong to the user yena runs as, but Docker Desktop on a Mac sometimes reports a mounted folder as
+# root's (after a docker exec -w into it), and git would then refuse the repository as someone else's.
+RUN git config --system --add safe.directory '/workplace/*'
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install
@@ -32,4 +35,15 @@ COPY . .
 # dist/ for ./yena start; then modules: install scripts of the local copies, locked modules missing from
 # the context fetched over https (no keys at build time), and the record of what went in (yena-image.json).
 RUN npm run build && node --import tsx src/pm/bake.ts
+# The user everything runs as (compose.yaml user): the one who runs ./yena, so files made in the projects are theirs.
+# ssh needs the uid in /etc/passwd, and the image is read-only at runtime, so it is made here; an image user with the
+# same uid (node, 1000) gives way. Last, so a build for another user reuses every layer above. 0 keeps root.
+ARG YENA_UID=0
+ARG YENA_GID=0
+RUN if [ "$YENA_UID" != 0 ]; then \
+		for u in $(awk -F: -v id="$YENA_UID" '$3 == id {print $1}' /etc/passwd); do deluser "$u"; done; \
+		group=$(awk -F: -v id="$YENA_GID" '$3 == id {print $1}' /etc/group); \
+		if [ -z "$group" ]; then addgroup -g "$YENA_GID" yena && group=yena; fi; \
+		adduser -D -H -h /home/yena -s /bin/sh -u "$YENA_UID" -G "$group" yena; \
+	fi
 CMD ["npm", "run", "dev"]

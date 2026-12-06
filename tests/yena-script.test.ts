@@ -24,6 +24,7 @@ const STUB = `#!/bin/sh
 	for a in "$@"; do printf '%s\\n' "$a"; done
 	printf '%s\\n' '${END}'
 } >> "$STUB_LOG"
+printf '%s:%s\\n' "\${YENA_UID-}" "\${YENA_GID-}" > "$STUB_LOG.uid"
 case " $* " in *" --catalog "*)
 	if [ -n "\${STUB_CATALOG_SLEEP-}" ]; then exec sleep "$STUB_CATALOG_SLEEP"; fi
 	if [ -n "\${STUB_CATALOG_FAIL-}" ]; then exit 1; fi
@@ -98,6 +99,8 @@ function runAs(fx: Fixture, file: string, argv: string[], cwd: string, extra: Re
 	const env: NodeJS.ProcessEnv = {...process.env, STUB_LOG: fx.log, STUB_PS: 'abc'};
 	for (const v of PASS_VARS) delete env[v];
 	delete env.YENA_HINTS;
+	delete env.YENA_UID;
+	delete env.YENA_GID;
 	delete env.YENA_COMPLETION;
 	delete env.STUB_EXIT;
 	delete env.STUB_FAIL_ON;
@@ -1118,4 +1121,16 @@ test('a failed update from the app ends the loop with its status and does not st
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /local changes/);
 	assert.equal(untrack(await argsOf(fx)).filter(a => a.includes('dev')).length, 1);
+});
+
+test('docker compose gets the uid and gid of the user running the script; the environment or .env picks another', async () => {
+	const fx = await makeFixture();
+	const uidOf = async () => (await readFile(`${fx.log}.uid`, 'utf8')).trim();
+	assert.equal(run(fx, ['up']).status, 0);
+	assert.equal(await uidOf(), `${process.getuid!()}:${process.getgid!()}`);
+	assert.equal(run(fx, ['up'], {YENA_UID: '1234', YENA_GID: '55'}).status, 0);
+	assert.equal(await uidOf(), '1234:55');
+	await writeFile(path.join(fx.dir, '.env'), 'YENA_UID=0\nYENA_GID=0\n');
+	assert.equal(run(fx, ['up']).status, 0);
+	assert.equal(await uidOf(), '0:0');
 });

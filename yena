@@ -10,7 +10,7 @@ cd -- "$dir"
 # the script itself uses, so they work from the file too. A variable already set in the environment wins, as in
 # compose. Never sourced: KEY=VALUE lines taken literally (surrounding quotes dropped, " #" starts a comment in an
 # unquoted value), and only the names below, so the file cannot change the script's own variables.
-ENV_FILE_NAMES=' YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_WEB_PROXY_FROM YENA_UPDATE_CHECK YENA_SERVE YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
+ENV_FILE_NAMES=' YENA_UID YENA_GID YENA_WORKPLACE YENA_WEB_PORT YENA_WEB_BIND YENA_WEB_URL YENA_WEB_PROXY YENA_WEB_PROXY_FROM YENA_UPDATE_CHECK YENA_SERVE YENA_LOG_LEVEL YENA_LOG YENA_STABLE YENA_COLOR YENA_HINTS YENA_CLIPBOARD NO_COLOR COLORTERM '
 load_env_file() {
 	[ -f .env ] || return 0
 	cr=$(printf '\r')
@@ -31,6 +31,10 @@ load_env_file() {
 	done < .env
 }
 load_env_file
+# Everything in the container runs as the user who runs this script (compose.yaml user, the image's yena user,
+# Dockerfile), so files it makes in the projects are theirs. .env can name another user; root (0) keeps the old way.
+: "${YENA_UID:=$(id -u)}" "${YENA_GID:=$(id -g)}"
+export YENA_UID YENA_GID
 
 TABLE='help|Show the list of commands
 up|Start the container and the yena service in it (web server, doers, scheduler)
@@ -114,6 +118,7 @@ YENA_LOG_LEVEL=<level>|Log level: error, warn, info, debug or off; overrides the
 YENA_LOG=off|Write no log; overrides the setting (log level)
 YENA_STABLE=1|Start the app from the image even in dev mode (mode dev)
 YENA_WORKPLACE=<dir>|Folder mounted as /workplace when the container is created (default: ..)
+YENA_UID, YENA_GID|The user and group everything in the container runs as (default: who runs ./yena; a change needs ./yena build and ./yena rebuild)
 YENA_CLIPBOARD=off|Do not copy text selected in the app to the host clipboard
 NO_COLOR|Set to any value to turn off colours in this script and in the app
 YENA_COLOR=<depth>|Colour depth of the app: truecolor, 256, 16 or none (default: detected)
