@@ -1,7 +1,7 @@
 import {readdir, readFile, stat, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {readManifest} from './manifest.js';
+import {MANIFEST_FILE, readManifest} from './manifest.js';
 import {install, modulesDir, root} from './manager.js';
 import {REQUIRED_MODULES} from './required.js';
 import {run, type Log} from './run.js';
@@ -27,9 +27,19 @@ const exists = (p: string) =>
 		() => false,
 	);
 
+// A folder without a manifest (a new module's empty repo) is not a module yet: it stays out of the image record.
+const moduleDirs = async (log?: Log): Promise<string[]> => {
+	const out: string[] = [];
+	for (const name of await subdirs(modulesDir)) {
+		if (await exists(path.join(modulesDir, name, MANIFEST_FILE))) out.push(name);
+		else log?.(`! ${name}: no ${MANIFEST_FILE}, skipped`);
+	}
+	return out;
+};
+
 export async function bakeModules(log: Log): Promise<ImageRecord> {
 	if (process.env.YENA_DATA) throw new Error('bakeModules runs at image build time, without YENA_DATA');
-	const local = await subdirs(modulesDir);
+	const local = await moduleDirs(log);
 	await install([], log);
 	const missing = [];
 	for (const name of REQUIRED_MODULES) if (!(await exists(path.join(modulesDir, name)))) missing.push(name);
@@ -42,7 +52,7 @@ export async function bakeModules(log: Log): Promise<ImageRecord> {
 		await run(manifest.install, [], {cwd: dir, shell: true, log, scrubEnv: true});
 	}
 
-	const manifests = await Promise.all((await subdirs(modulesDir)).map(name => readManifest(path.join(modulesDir, name))));
+	const manifests = await Promise.all((await moduleDirs()).map(name => readManifest(path.join(modulesDir, name))));
 	for (const problem of dependencyProblems(manifests.map(m => ({name: m.name, version: m.version, dependencies: m.dependencies})))) {
 		log(`! ${problemText(problem)}`);
 	}
@@ -51,7 +61,7 @@ export async function bakeModules(log: Log): Promise<ImageRecord> {
 		modules?: Record<string, {source?: string; commit?: string}>;
 	};
 	const record: ImageRecord = {builtAt: new Date().toISOString(), modules: []};
-	for (const name of await subdirs(modulesDir)) {
+	for (const name of await moduleDirs()) {
 		const manifest = await readManifest(path.join(modulesDir, name));
 		const entry = lock.modules?.[name];
 		const fromLock = !local.includes(name);

@@ -3,7 +3,7 @@ FROM node:24-alpine
 # chat's Bash in its sandbox (modules/claude src/chat/sandbox.ts); curl and GNU grep replace the BusyBox
 # applets, which lack downloads and grep -P / --include; python3 runs the chat's scripts and tools (packages go
 # into a venv under /tmp or a project: the image is read-only and Alpine's pip refuses system installs, PEP 668)
-RUN apk add --no-cache git openssh-client bash ripgrep bubblewrap socat curl grep python3 py3-pip tzdata
+RUN apk add --no-cache git openssh-client bash ripgrep bubblewrap socat curl grep python3 py3-pip tzdata gcompat
 # cargo (with rust) runs the Rust tests of modules (dev's cargo suites, e.g. modules/doer/host); release binaries are
 # built only by each module's own CI. Crates are fetched into ~/.cargo (the home is a tmpfs) on first use.
 RUN apk add --no-cache cargo
