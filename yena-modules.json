@@ -8,17 +8,17 @@
 		"chat": {
 			"source": "chat",
 			"version": "0.7.39",
-			"commit": "e13d6764e33739ab6b1819bd1713e934af086611"
+			"commit": "2581079ff1610ae7900265bb2a7c702a3bc62a5f"
 		},
 		"claude": {
 			"source": "claude",
 			"version": "0.47.0",
-			"commit": "ad6e4fd3ef6ca2a24df6e93c82da662f82b3c648"
+			"commit": "af85670261a727ca68293bf5569b8c28c9ceab2c"
 		},
 		"core": {
 			"source": "core",
 			"version": "0.23.30",
-			"commit": "44b99d64815f32bc5253f68a3a32d09e9c50c751"
+			"commit": "4f28db8f62a82db701a52dda8f7e1de9ac94ae5d"
 		},
 		"md": {
 			"source": "md",
