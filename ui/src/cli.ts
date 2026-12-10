@@ -130,6 +130,7 @@ async function openSession(p: Pairing, app: {current?: App}, onStatus: (s: Statu
 		hello,
 		onMessage: m => app.current?.handle(m),
 		onFresh: () => app.current?.onFresh(),
+		onBlocked: (m, pattern, dir) => app.current?.blocked(m, pattern, dir),
 		onStatus,
 	});
 	return session;

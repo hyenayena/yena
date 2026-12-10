@@ -66,6 +66,22 @@ export class App {
 		this.#lines(renderBlocks([{kind: 'text', text, tone}], this.#io.style()));
 	}
 
+	/** The secret scanner stopped a message: the run it belongs to ends as blocked (and the server is told). */
+	blocked(m: Message, pattern: string, dir: 'in' | 'out'): void {
+		const message = `The secret scanner stopped ${dir === 'out' ? 'what you sent' : 'what the server sent'} (${pattern}): a secret does not travel between the app and the server; type secrets where a command asks for them`;
+		const id = typeof m.id === 'string' ? m.id : undefined;
+		if (m.t.startsWith('chat')) return this.#note(message, 'error');
+		if (id && this.#runs.has(id)) {
+			if (m.t !== 'run') this.cancel(id);
+			this.#finish(id, {ok: false, kind: 'blocked', message});
+		} else this.#note(message, 'error');
+		// A question whose answer was stopped is answered with cancel, so the command does not wait for ever.
+		if (id && typeof m.q === 'string') {
+			if (m.t === 'reply') this.#s.send({t: 'reply', id, q: m.q, cancel: true});
+			if (m.t === 'edited') this.#s.send({t: 'edited', id, q: m.q, cancel: true});
+		}
+	}
+
 	/** Runs one console line on the server; resolves when it is done. */
 	run(line: string): {id: string; done: Promise<Done>} {
 		const id = `r${++this.#next}`;

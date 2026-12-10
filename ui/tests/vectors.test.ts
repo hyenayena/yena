@@ -62,3 +62,10 @@ test('the code and fingerprint vectors match byte for byte', () => {
 	expect(fingerprint(hex(v.fingerprint.apiPub), hex(v.fingerprint.uiPub))).toBe(v.fingerprint.words);
 	expect(words().length).toBe(256);
 });
+
+test('the scanner vectors: every hit is found with its pattern id, no miss is', async () => {
+	const {scanText} = await import('../src/protocol/scan.js');
+	const s = (vectors as unknown as {scanner: {hits: {parts: string[]; pattern: string}[]; misses: string[]}}).scanner;
+	for (const h of s.hits) expect(scanText(`x ${h.parts.join('')} y`)).toBe(h.pattern);
+	for (const m of s.misses) expect(scanText(m)).toBeUndefined();
+});

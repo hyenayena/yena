@@ -1,4 +1,5 @@
 import {MAX_PLAINTEXT, REKEY_TEXT} from '../noise/transport.js';
+import {scanMessage, StreamScanner} from '../protocol/scan.js';
 import {closeMessage, LinkError, type Established} from './handshake.js';
 
 export type Message = {t: string; [key: string]: unknown};
@@ -21,6 +22,8 @@ export type SessionDeps = {
 	onStatus?: (s: Status) => void;
 	/** The api started a fresh session: what the ui knew about runs, terminals and the chat is gone. */
 	onFresh?: () => void;
+	/** The secret scanner stopped a message: `out` was never sent, `in` was dropped. */
+	onBlocked?: (m: Message, pattern: string, dir: 'in' | 'out') => void;
 	now?: () => number;
 	sleep?: (ms: number) => Promise<void>;
 };
@@ -35,6 +38,7 @@ const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isS
  */
 export class LinkSession {
 	readonly #deps: SessionDeps;
+	readonly #scanner = new StreamScanner();
 	#conn: Established | undefined;
 	#id: string | undefined;
 	#inSeq = 0;
@@ -183,6 +187,8 @@ export class LinkSession {
 
 	/** Sends one message. Numbered ones are kept and go out after a reconnect; `nb` ones are lost when offline (false). */
 	send(msg: Message, opts: {nb?: boolean} = {}): boolean {
+		// The secret a user types for a prompt is the one thing that may carry one.
+		if (!(msg.t === 'reply' && opts.nb) && this.#blocked(msg, 'out')) return false;
 		const body = opts.nb ? {...msg, nb: true} : {...msg, seq: this.#outSeq + 1};
 		const text = JSON.stringify(body);
 		const bytes = Buffer.byteLength(text);
@@ -230,7 +236,15 @@ export class LinkSession {
 			else this.#ackTimer ??= setTimeout(() => this.#ack(), LIMITS.ackMs);
 		}
 		const {seq: _seq, nb: _nb, ...rest} = m;
+		if (this.#blocked(rest as Message, 'in')) return;
 		this.#deps.onMessage(rest as Message);
+	}
+
+	#blocked(m: Message, dir: 'in' | 'out'): boolean {
+		const hit = scanMessage(this.#scanner, dir, m);
+		if (!hit) return false;
+		this.#deps.onBlocked?.(m, hit, dir);
+		return true;
 	}
 
 	/** Resolves once a connection is up (at once when it is). */

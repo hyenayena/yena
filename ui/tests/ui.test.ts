@@ -79,3 +79,27 @@ test('the app folder and the key store per platform', () => {
 	expect(platformStore({dir: '/', platform: 'linux', run: ok, env: {}})).toBeUndefined();
 	expect(platformStore({dir: '/', platform: 'linux', run: ok, env: {DBUS_SESSION_BUS_ADDRESS: 'x', YENA_UI_KEYSTORE: 'file'}})).toBeUndefined();
 });
+
+test('a run line with a secret is never sent and ends as blocked; a blocked answer is sent as cancel', async () => {
+	const {LinkSession} = await import('../src/link/session.js');
+	const {scanner} = (await import('../protocol/vectors.json')).default as unknown as {scanner: {hits: {parts: string[]; pattern: string}[]}};
+	const secret = scanner.hits.find(h => h.pattern === 'github-token')!.parts.join('');
+	let app: App | undefined;
+	const session = new LinkSession({establish: () => Promise.reject(new Error('offline')), hello: {ui: '0.1.0', platform: 'macos', arch: 'aarch64'}, onMessage: () => {}, onBlocked: (m, p, d) => app?.blocked(m, p, d)});
+	const out: string[] = [];
+	app = new App(session, {write: t => void out.push(t), style: () => ({color: false, width: 80})});
+	const r = app.run(`account add gh --token ${secret}`);
+	const d = await r.done;
+	expect(d.ok).toBe(false);
+	expect(d.kind).toBe('blocked');
+	expect(d.message).toContain('github-token');
+	expect(d.message).not.toContain(secret);
+	// A clean line goes out (kept while offline).
+	expect(session.send({t: 'run', id: 'r9', line: 'mod list'})).toBe(true);
+	// The secret a prompt asks for passes as an nb reply (lost while offline: false, but not blocked).
+	const blocked: string[] = [];
+	const s2 = new LinkSession({establish: () => Promise.reject(new Error('offline')), hello: {ui: '0.1.0', platform: 'macos', arch: 'aarch64'}, onMessage: () => {}, onBlocked: (_m, p) => void blocked.push(p)});
+	s2.send({t: 'reply', id: 'r1', q: 'q1', value: secret}, {nb: true});
+	s2.send({t: 'reply', id: 'r1', q: 'q2', value: secret});
+	expect(blocked).toEqual(['github-token']);
+});
