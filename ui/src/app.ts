@@ -48,6 +48,8 @@ export class App {
 	#termDone: (() => void) | undefined;
 	#catalog: CatalogEntry[] = [];
 	#catalogParts: CatalogEntry[] = [];
+	/** The chat channel's messages go here (the chat client, while one is made). */
+	onChat: ((m: Message) => void) | undefined;
 
 	constructor(session: LinkSession, io: AppIo) {
 		this.#s = session;
@@ -151,8 +153,11 @@ export class App {
 				this.#catalogParts.push(...((m.commands ?? []) as CatalogEntry[]));
 				if (m.more !== true) this.#catalog = this.#catalogParts;
 				return;
+			case 'chat':
+			case 'chat.closed':
+				return this.onChat?.(m);
 			default:
-				// Channels this version does not show (chat, modules) and newer messages: ignored.
+				// Channels this version does not show (modules) and newer messages: ignored.
 				return;
 		}
 	}

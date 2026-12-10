@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import pkg from '../package.json';
 import {App} from './app.js';
+import {ChatClient} from './chat.js';
 import {connect, devicePublic, LinkError, pair} from './link/handshake.js';
 import {LinkSession, type Status} from './link/session.js';
 import {generateKeyPair} from './noise/primitives.js';
@@ -201,6 +202,14 @@ async function cmdConsole(): Promise<void> {
 		const t = line.trim();
 		if (t === '') continue;
 		if (t === 'exit' || t === 'quit') break;
+		const chatLine = /^chat(?:\s+(new|continue))?$/.exec(t);
+		if (chatLine) {
+			const chat = new ChatClient(session, {write: x => process.stdout.write(x), style});
+			app.onChat = m => chat.handle(m);
+			if (await chat.open(chatLine[1] === 'new')) await chat.run();
+			app.onChat = undefined;
+			continue;
+		}
 		if (t === 'clear') {
 			process.stdout.write('\x1b[2J\x1b[H');
 			continue;
