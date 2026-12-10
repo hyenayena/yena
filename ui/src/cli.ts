@@ -8,7 +8,9 @@ import {generateKeyPair} from './noise/primitives.js';
 import {parseCode} from './protocol/code.js';
 import {fingerprint} from './protocol/fingerprint.js';
 import {deleteKey, loadKey, loadLocked, platformStore, saveKey, saveLocked, type KeyStoreKind} from './store/keys.js';
-import {configDir, readPairing, removePairing, writePairing, type Pairing} from './store/paths.js';
+import {configDir, ensureDir, readPairing, removePairing, writePairing, type Pairing} from './store/paths.js';
+import {backgroundUpdate, update} from './update/updater.js';
+import path from 'node:path';
 import {readHidden, readLine} from './term/input.js';
 import {renderBlocks, type Style} from './term/render.js';
 
@@ -32,6 +34,7 @@ const USAGE = `yena ${VERSION}: the app of a Yena server
   yena run <line…>        run one console line, print its output, exit with its result
   yena status             the server this device is paired with, and whether it answers
   yena forget             remove this device's key and server here (on the server: ./yenapi forget <name>)
+  yena update             install the newest version now (it also checks by itself once a day)
   yena --version`;
 
 /** The device key, from the secure store or the locked file (asks for the passphrase). */
@@ -190,6 +193,8 @@ async function cmdConsole(): Promise<void> {
 		return fail((err as Error).message);
 	}
 	say(`Yena ${VERSION} · server ${session.api} · ${p.url}  (exit to leave)`, 'muted');
+	ensureDir(dir);
+	void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && say(note, 'ok'));
 	app.requestCatalog();
 	const history: string[] = [];
 	for (;;) {
@@ -280,6 +285,14 @@ switch (cmd) {
 		break;
 	case 'forget':
 		await cmdForget();
+		break;
+	case 'update':
+		try {
+			const r = await update({version: VERSION});
+			say(r.updated ? `Updated ${r.from} → ${r.to}; it starts next time` : `Not updated: ${r.reason}`, r.updated ? 'ok' : 'muted');
+		} catch (err) {
+			fail(`The update failed: ${(err as Error).message}`);
+		}
 		break;
 	case '--version':
 	case '-v':
