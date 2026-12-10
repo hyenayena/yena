@@ -21,12 +21,20 @@ function setup() {
 		}
 		return res;
 	};
+	/** Answers the history call open() makes after `opened`. */
+	const history = async (value: unknown[] = []) => {
+		for (let i = 0; i < 50; i++) {
+			const call = frames().find(f => f.t === 'rpc' && f.op === 'history');
+			if (call) return host({t: 'rpc', id: call.id, ok: true, value});
+			await new Promise(r => setTimeout(r, 2));
+		}
+	};
 	const host = (f: object) => {
 		const line = JSON.stringify(f);
 		chat.handle({t: 'chat', line: line.slice(0, 10), more: true});
 		chat.handle({t: 'chat', line: line.slice(10)});
 	};
-	return {chat, sent, out, frames, host, text: () => out.join('')};
+	return {chat, sent, out, frames, host, history, text: () => out.join('')};
 }
 
 const snap = {state: 'idle', needsNewSession: false, mode: 'default', plan: [], tasks: [], pendingPermissions: [], queued: [], commands: [{name: 'compact'}]};
@@ -39,7 +47,9 @@ test('opening: the tunnel, the host hello, then open with an empty provider; the
 	t.host({t: 'hello', v: 1});
 	expect(t.frames()).toEqual([{t: 'hello', v: 1}, {t: 'open', provider: '', req: {origin: 'user', fresh: false, attach: true}}]);
 	t.host({t: 'opened', info: {...info, reattached: {startedAt: 1}}, snap});
+	await t.history([{role: 'user', text: 'fix the build'}, {role: 'assistant', text: 'Done.\x1b[2J'}]);
 	expect(await opening).toBe(true);
+	expect(t.text()).toContain('— the last 2 messages of this chat —\n› fix the build\nDone.\n— now —');
 	expect(t.chat.state).toBe('idle');
 	expect(t.chat.providerCommands).toEqual(['compact']);
 	expect(t.text()).toContain('Joined the chat open on the server: claude · opus');
@@ -65,6 +75,7 @@ test('events: streamed text, tools in one line, results cut to three lines, esca
 	const p = t.chat.open(false);
 	t.host({t: 'hello', v: 1});
 	t.host({t: 'opened', info, snap});
+	await t.history();
 	await p;
 	t.out.length = 0;
 	t.host({t: 'event', event: {type: 'state', state: 'running'}});
@@ -84,6 +95,7 @@ test("the assistant's console commands are answered as off; a reset tunnel joins
 	const p = t.chat.open(false);
 	t.host({t: 'hello', v: 1});
 	t.host({t: 'opened', info, snap});
+	await t.history();
 	await p;
 	t.host({t: 'run', id: 'x1', line: 'mod list', caller: 'claude'});
 	expect(t.frames().at(-1)).toMatchObject({t: 'ran', id: 'x1', result: {status: 'off'}});

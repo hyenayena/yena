@@ -10,6 +10,8 @@ const OPEN_MS = 60_000;
 const RESULT_LINES = 3;
 const LINE_CHARS = 160;
 const PREVIEW_ROWS = 24;
+const HISTORY = 20;
+const HISTORY_MS = 10_000;
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -43,6 +45,8 @@ export class ChatClient {
 	#wantOpen = false;
 	#fresh = false;
 	providerCommands: string[] = [];
+	#rpcs = new Map<string, (f: Rec) => void>();
+	#nextRpc = 0;
 
 	constructor(session: LinkSession, io: ChatIo) {
 		this.#s = session;
@@ -104,8 +108,38 @@ export class ChatClient {
 		const info = result.info;
 		const where = [s(info['providerId'], 32), s(info['model'], 200), s(info['account'], 200)].filter(Boolean).join(' · ');
 		this.#lines(`${isRec(info['reattached']) ? 'Joined the chat open on the server' : 'Chat open'}: ${where} · ${s(info['projectDir'], 400)}`, 'muted');
+		await this.#history();
 		this.#lines('Type a message; /exit leaves the chat (it goes on in the server), /new starts a new one, /mode <default|acceptEdits|plan|auto>, Ctrl-C stops the answer', 'muted');
 		return true;
+	}
+
+	/** A call on the chat host; undefined when it fails or does not answer in time. */
+	#call(op: string, arg?: string): Promise<Rec | undefined> {
+		const id = `c${++this.#nextRpc}`;
+		return new Promise(resolve => {
+			const timer = setTimeout(() => {
+				this.#rpcs.delete(id);
+				resolve(undefined);
+			}, HISTORY_MS);
+			this.#rpcs.set(id, f => {
+				clearTimeout(timer);
+				resolve(f);
+			});
+			this.#frame({t: 'rpc', id, op, ...(arg !== undefined && {arg})});
+		});
+	}
+
+	/** The last messages of the chat, so joining one shows where it is (the window read them from files). */
+	async #history(): Promise<void> {
+		const r = await this.#call('history', String(HISTORY));
+		const list = r?.['ok'] === true && Array.isArray(r['value']) ? r['value'].filter(isRec) : [];
+		if (list.length === 0) return;
+		this.#lines(`— the last ${list.length} message${list.length === 1 ? '' : 's'} of this chat —`, 'muted');
+		for (const m of list) {
+			if (m['role'] === 'user') this.#lines(`› ${s(m['text'])}`, 'accent');
+			else if (m['role'] === 'assistant') this.#lines(s(m['text']));
+		}
+		this.#lines('— now —', 'muted');
 	}
 
 	#startTunnel(): void {
@@ -174,6 +208,14 @@ export class ChatClient {
 			case 'snap':
 				if (isRec(f['snap'])) this.#snap(f['snap']);
 				return;
+			case 'rpc': {
+				const done = typeof f['id'] === 'string' ? this.#rpcs.get(f['id']) : undefined;
+				if (done) {
+					this.#rpcs.delete(f['id'] as string);
+					done(f);
+				}
+				return;
+			}
 			case 'notice':
 				return this.#lines(s(f['text']), 'muted');
 			case 'bye':
