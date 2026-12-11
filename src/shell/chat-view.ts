@@ -1,8 +1,10 @@
-import type {CommandContext, Logger} from '../api.js';
+import type {BuildInfo, CommandContext, Logger} from '../api.js';
+import pkg from '../../package.json';
 import type {App} from '../app.js';
 import type {LinkSession, Message} from '../link/session.js';
 import {LinkChatStream} from './chat-stream.js';
 import {highlightImporter} from './highlight-modules.js';
+import {listModules} from './module-ui.js';
 import {runChatView, type FlowRequest} from '../../.modules/chat/src/open-flow.js';
 import {openOverStream, type HostStream, type RemoteChat} from '../../.modules/chat/src/host/client.js';
 import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/provider.js';
@@ -63,6 +65,17 @@ export function remoteProfiles(openChat: () => Promise<RemoteChat | undefined>):
 		ids: async () => new Set(),
 		listFor: async () => [],
 	};
+}
+
+/** What the chat's banner shows of the build: the app, the server it is connected to, the server's modules. */
+async function serverBuild(session: LinkSession, app: App): Promise<BuildInfo> {
+	const version = `${pkg.version}${session.api ? ` · yenapi ${session.api}` : ''}`;
+	try {
+		const modules = [...(await listModules(app)).values()].map(m => ({name: m.name, version: m.version}));
+		return {version, modules};
+	} catch {
+		return {version, modules: []};
+	}
 }
 
 export function createChatView(session: LinkSession, app: App, log: Logger): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
@@ -129,6 +142,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (da
 		}
 		return runChatView(provider, req, ctx, {
 			log,
+			// The banner: this app's version and the server's, with the server's modules.
+			build: await serverBuild(session, app),
 			// A module chat: the service binds its session; what the view shows of its agents is kept there.
 			...(req.profile && {profiles: remoteProfiles(openChat)}),
 			remote: {

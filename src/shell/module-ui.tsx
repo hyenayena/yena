@@ -42,6 +42,16 @@ export function loadBundle(code: string, name: string): UiModule {
 	return out as UiModule;
 }
 
+/** The server's modules, by name, with each one's version and views bundle. */
+export const listModules = (app: App): Promise<Map<string, ModuleEntry>> =>
+	new Promise((resolve, reject) => {
+		app.request({t: 'modules'}, m => {
+			if (m.t === 'error') reject(new Error(String(m.message ?? 'the server did not list its modules')));
+			else resolve(new Map(((m.modules ?? []) as ModuleEntry[]).filter(e => typeof e?.name === 'string').map(e => [e.name, e])));
+			return true;
+		});
+	});
+
 /**
  * The modules' views in the app: the list (with each bundle's hash) from the server, bundles kept on disk by their hash
  * (so a change on the server, versioned or not, is fetched again once), checked before they run, and their calls.
@@ -50,14 +60,7 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 	const cache = path.join(dir, 'bundles');
 	const loaded = new Map<string, UiModule>();
 
-	const list = (): Promise<Map<string, ModuleEntry>> =>
-		new Promise((resolve, reject) => {
-			app.request({t: 'modules'}, m => {
-				if (m.t === 'error') reject(new Error(String(m.message ?? 'the server did not list its modules')));
-				else resolve(new Map(((m.modules ?? []) as ModuleEntry[]).filter(e => typeof e?.name === 'string').map(e => [e.name, e])));
-				return true;
-			});
-		});
+	const list = (): Promise<Map<string, ModuleEntry>> => listModules(app);
 
 	const fetch = (name: string, hash: string): Promise<Buffer> =>
 		new Promise((resolve, reject) => {
