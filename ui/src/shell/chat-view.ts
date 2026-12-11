@@ -91,6 +91,12 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (re
 			remote: {
 				readBranch: async () => (await openChat())?.branch().catch(() => undefined),
 				listFiles: async () => (await openChat())?.files().catch(() => []) ?? [],
+				// `!` lines run in the chat's project folder on the server, like the chat itself.
+				runShell: async req => {
+					const c = await openChat();
+					if (c) return c.runShell(req);
+					return {command: req.command, stdout: '', stderr: '', outcome: 'failed', error: 'The chat is not open', truncated: false, ms: 0};
+				},
 			},
 		});
 	};
