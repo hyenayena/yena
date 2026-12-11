@@ -1,3 +1,8 @@
+// A copy of yenapi's src/api.ts (types only): the modules built into the app (core) import their types from here.
+// Keep it the same as yenapi's; tests/api-copy.test.ts compares them when YENAPI_DIR is set.
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {Duplex} from 'node:stream';
+
 export type UiElement = object;
 
 export type FocusDirection = 'left' | 'right';
@@ -109,7 +114,38 @@ export type CommandContext = {
 	// Set for an assistant's run: asks the user a yes/no question while the command runs (false when it cannot ask).
 	// Unset when the user typed the line themselves.
 	confirm?: (question: string) => Promise<boolean>;
+	/** 'ui': a paired yena app sent the line over the link; what only the server's own terminal may do refuses it. */
+	origin?: 'ui';
+	/** Set for a ui's run: runs a program in a terminal the yena app shows (a pseudo-terminal on the server). */
+	terminal?: (spec: TerminalSpec) => Promise<TerminalExit>;
+	/** Set for a ui's run: questions the yena app asks the user while the command runs (no views over the link). */
+	dialog?: Dialog;
+	/** Set for a ui's run: a view the yena app shows (its own code, fed with `spec`); resolves when the user leaves it. */
+	view?: (spec: ViewSpec) => Promise<void>;
 };
+
+/**
+ * A view the yena app shows for a command run over the link. `chat`: chat's view on the chat in the service, `data` being
+ * `{provider, req}` as the chat host's `open` frame takes them (the module checks them in the app). `module`: one of a
+ * module's views from its `ui` bundle, `data` being `{module, view, props?}`.
+ */
+export type ViewSpec = {kind: 'chat' | 'module'; data: Record<string, unknown>};
+
+export type PromptKind = 'text' | 'secret' | 'typed' | 'choice';
+/** `typed`: the user types `expect` to confirm (e.g. reset); `choice`: one of `choices`; `secret` is never shown or kept. */
+export type PromptRequest = {kind: PromptKind; label: string; initial?: string; choices?: readonly string[]; expect?: string};
+
+export type Dialog = {
+	/** Yes or no. */
+	ask(question: string): Promise<boolean>;
+	/** The answer, or undefined when the user cancelled. */
+	prompt(req: PromptRequest): Promise<string | undefined>;
+	/** Opens the user's editor on `text` (a temporary file named after `name`); the edited text, or undefined when cancelled. */
+	edit(name: string, text: string): Promise<string | undefined>;
+};
+
+export type TerminalSpec = {command: string; args?: readonly string[]; cwd?: string; env?: NodeJS.ProcessEnv};
+export type TerminalExit = {code?: number; signal?: string};
 
 export type SettingOption = {
 	value: string;
@@ -135,6 +171,19 @@ export type SettingAction = {
 	label: string;
 	description?: string;
 	open: (control: MountControl) => UiElement;
+	/** For a yena app, where `open` cannot run: the console line that does the same (e.g. `account new`)… */
+	line?: string;
+	/** …or one text the app asks for and the service sets. */
+	text?: SettingText;
+};
+
+export type SettingText = {
+	label: string;
+	hint?: string;
+	maxLength?: number;
+	initial: () => string | Promise<string>;
+	/** Throws with the reason when the value is refused. */
+	set: (value: string) => void | Promise<void>;
 };
 
 export type SettingsTab = {
@@ -301,6 +350,8 @@ export type Yena = {
 	reload?: () => void;
 	// Set in a window (and a one-shot run) while the background service runs: the service commands go there.
 	service?: ServiceClient;
+	/** Set in yena's service: core's calls from a yena app (its settings), as a module's `registerUi`. */
+	registerUi?: (calls: UiCalls) => void;
 };
 
 /** A command a window sends to the background service. */
@@ -378,6 +429,44 @@ export type PluginHost = {
 	credentials?: Credentials;
 	registerCredentialProvider?: (provider: CredentialProvider) => void;
 	registerRulesProvider?: (provider: RulesProvider) => RulesHostAccess;
+	/** The host's web server (it listens only in the service). */
+	server?: ModuleServer;
+	/** The calls this module's views make from a yena app (`call` frames); the last registration wins. */
+	registerUi?: (calls: UiCalls) => void;
+};
+
+/** A module's calls from its views in a yena app: each takes the view's argument (JSON) and returns JSON (or nothing). */
+export type UiCalls = Record<string, (arg: unknown) => unknown>;
+
+/** What a module's view gets in a yena app: its props from the command (JSON), its module's calls, and its mount. */
+export type UiViewProps = {props: unknown; call: (op: string, arg?: unknown) => Promise<unknown>; control: MountControl};
+
+/**
+ * A module's `ui` file, bundled by the service and run in a yena app: its views by name. It imports react, ink, its own
+ * files and core's kit (`core/src/kit/ui.js`); the app gives it its own copies of those.
+ */
+export type UiModule = {views: Record<string, (p: UiViewProps) => UiElement>};
+
+export type ServerState = 'stopped' | 'starting' | 'running' | 'busy' | 'failed';
+export type ServerStatus = {state: ServerState; port?: number; baseUrl?: string; error?: string; since?: number};
+/** What the server knows of a request: enough to find the client's address. */
+export type ServerRequestInfo = {headers: Readonly<Record<string, string | string[] | undefined>>; socket: {remoteAddress?: string}};
+export type UpgradeHandler = (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
+export type RequestHandler = (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
+
+/** The host's web server as one module sees it. */
+export type ModuleServer = {
+	/** A WebSocket endpoint at an exact path, /<module> or /<module>/<segment…>; it authenticates its clients itself. */
+	registerUpgrade(path: string, handle: UpgradeHandler): () => void;
+	/** Serves the plain HTTP requests (module pages); one module at a time. Without one every request gets 404. */
+	handleRequests(handle: RequestHandler): () => void;
+	status(): ServerStatus;
+	/** YENA_WEB_URL when set, else this machine's loopback address. */
+	baseUrl(): string;
+	/** The client's address: the proxy's when the request came through the configured proxy, else the socket's peer. */
+	clientAddress(req: ServerRequestInfo): string;
+	/** The client reached the server over HTTPS, as the configured proxy says. */
+	viaHttps(req: ServerRequestInfo): boolean;
 };
 
 export type ModulePlugin = (host: PluginHost) => Command[] | Promise<Command[]>;
@@ -388,7 +477,24 @@ export type HeadlessRequest = {
 	args: string[];
 	catalog?: boolean;
 	// The background service: core starts the service commands and answers the windows through listen.
-	serve?: {listen: (handler: ServiceHandler) => void};
+	serve?: {listen: (handler: ServiceHandler) => void; lines?: (runner: LineRunner) => void; catalog?: (provider: UiCatalogProvider) => void};
 };
+
+/** Where one ui-run line's output goes, and how it is cancelled. */
+export type LineIo = {
+	print(text: string): void;
+	printStyled(blocks: readonly StyledBlock[]): void;
+	signal: AbortSignal;
+	copyToClipboard?(text: string): boolean;
+	terminal?(spec: TerminalSpec): Promise<TerminalExit>;
+	dialog?: Dialog;
+	view?(spec: ViewSpec): Promise<void>;
+};
+
+/** Runs one console line for a paired ui in the service: any command, as if the user typed it in the console. */
+export type LineRunner = (line: string, io: LineIo) => Promise<void>;
+
+/** The command catalogue as plain JSON (core's own shape: names, usage, descriptions, arguments, options), for a ui's help and completion. */
+export type UiCatalogProvider = () => readonly object[];
 
 export type HeadlessMain = (yena: Yena, request: HeadlessRequest) => Promise<void>;

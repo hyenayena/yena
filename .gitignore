@@ -4,9 +4,10 @@ dist/
 .idea/
 *.log
 modules/
+# core and the other modules built into the app, checked out by scripts/modules.ts
+.modules/
+*.bun-build
 .env
-# This machine's own compose settings (the installer may write one)
-compose.override.yaml
 
 # Claude Code's Bash sandbox shows these as placeholders in the folder it runs from
 .claude/

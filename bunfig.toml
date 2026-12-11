@@ -1,0 +1,3 @@
+[test]
+# Only the app's tests: modules/ and .modules/ hold module checkouts with their own.
+root = "tests"
