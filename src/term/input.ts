@@ -66,8 +66,13 @@ export function readLine(o: LineOptions): Promise<string | undefined> {
 	});
 }
 
-/** A secret from the terminal, nothing echoed, kept in no history; undefined on Ctrl-C or Ctrl-D. */
-export function readHidden(prompt: string): Promise<string | undefined> {
+const MASK_SHOWN = 40;
+
+/**
+ * A secret from the terminal, kept in no history; undefined on Ctrl-C or Ctrl-D. Nothing is echoed, or with `mask`
+ * one mask character for each typed or pasted one (it shows that a paste arrived, never what).
+ */
+export function readHidden(prompt: string, mask?: string): Promise<string | undefined> {
 	const stdin = process.stdin;
 	if (!stdin.isTTY) return readLine({prompt});
 	process.stdout.write(prompt);
@@ -86,9 +91,17 @@ export function readHidden(prompt: string): Promise<string | undefined> {
 			for (const ch of d.toString('utf8')) {
 				if (ch === '\r' || ch === '\n') return done(value);
 				if (ch === '\x03' || ch === '\x04') return done(undefined);
+				const had = [...value].length;
 				if (ch === '\x7f' || ch === '\b') value = [...value].slice(0, -1).join('');
 				else if (ch === '\x15') value = '';
 				else if (ch >= ' ') value += ch;
+				if (mask) {
+					// At most MASK_SHOWN of them, so a long paste stays on one line and erasing it works.
+					const shown = (n: number) => Math.min(n, MASK_SHOWN);
+					const now = shown([...value].length);
+					if (now > shown(had)) process.stdout.write(mask.repeat(now - shown(had)));
+					else if (now < shown(had)) process.stdout.write('\b \b'.repeat(shown(had) - now));
+				}
 			}
 		};
 		stdin.on('data', onData);

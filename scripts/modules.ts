@@ -6,6 +6,7 @@
  *
  * YENA_MODULES_FROM=<folder> clones from <folder>/<name> (a local checkout, e.g. yenapi's modules) instead of the repo.
  * A .modules/<name> that is a link to a working checkout is left as it is (development); a different commit is reported.
+ * The checkouts leave out the modules' .yenarules (see below).
  */
 import {existsSync, lstatSync, mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
@@ -32,8 +33,12 @@ for (const [name, {repo, commit}] of Object.entries(lock)) {
 			console.log(head === commit ? `${name}: linked, at ${commit.slice(0, 7)}` : `${name}: linked, at ${head.slice(0, 7)} (the lock names ${commit.slice(0, 7)})`);
 			continue;
 		}
-		if (!existsSync(dir)) git(['clone', '--quiet', source, dir]);
-		if (git(['status', '--porcelain'], dir) !== '') throw new Error(`.modules/${name} has local changes; not touched`);
+		const fresh = !existsSync(dir);
+		if (fresh) git(['clone', '--quiet', '--no-checkout', source, dir]);
+		// Without their .yenarules: these are sources to build from, not installed modules, and a rules file's "@" (the
+		// module's data folder) outside an installed module makes the server's rules module close the folder and warn.
+		git(['sparse-checkout', 'set', '--no-cone', '/*', '!.yenarules'], dir);
+		if (!fresh && git(['status', '--porcelain'], dir) !== '') throw new Error(`.modules/${name} has local changes; not touched`);
 		try {
 			git(['cat-file', '-e', `${commit}^{commit}`], dir);
 		} catch {

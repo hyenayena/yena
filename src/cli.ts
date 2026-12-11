@@ -32,7 +32,7 @@ const hello = {ui: VERSION, platform: platform(), arch: arch()};
 const USAGE = `yena ${VERSION}: the app of a Yena server
 
   yena                    the console of the server this device is paired with
-  yena connect <code>     pair with a server: the code comes from "./yenapi pair" there
+  yena connect            pair with a server: paste the code "./yenapi pair" made there (hidden, kept in no history)
   yena run <line…>        run one console line, print its output, exit with its result
   yena status             the server this device is paired with, and whether it answers
   yena forget             remove this device's key and server here (on the server: ./yenapi forget <name>)
@@ -43,7 +43,7 @@ const USAGE = `yena ${VERSION}: the app of a Yena server
 async function deviceKey(p: Pairing): Promise<Buffer> {
 	if (p.store !== 'file') {
 		const key = loadKey(p.store, {dir});
-		if (!key) return fail(`The device key is missing from ${storeName(p.store)}: pair again with "yena connect <code>"`);
+		if (!key) return fail(`The device key is missing from ${storeName(p.store)}: pair again with "yena connect"`);
 		return key;
 	}
 	for (let i = 0; i < 3; i++) {
@@ -60,7 +60,9 @@ const storeName = (k: KeyStoreKind): string =>
 	({keychain: 'the macOS Keychain', 'secret-service': 'the Secret Service keyring', dpapi: 'the Windows data protection store', file: 'a file locked with your passphrase'})[k];
 
 async function cmdConnect(codeText: string | undefined): Promise<void> {
-	if (!codeText) return fail('Usage: yena connect <code>   (the code comes from "./yenapi pair" on the server)', 2);
+	// Asked, not taken from the command line: a code there stays in the shell's history.
+	if (!codeText) codeText = (await readHidden('Pairing code from "./yenapi pair": ', '*'))?.trim();
+	if (!codeText) return fail('No code: on the server run "./yenapi pair", then here: yena connect', 2);
 	let code;
 	try {
 		code = parseCode(codeText);
@@ -123,13 +125,13 @@ async function cmdConnect(codeText: string | undefined): Promise<void> {
 
 function paired(): Pairing {
 	const p = readPairing(dir);
-	if (!p) return fail('This device is not paired with a server yet. On the server run "./yenapi pair", then here: yena connect <code>');
+	if (!p) return fail('This device is not paired with a server yet. On the server run "./yenapi pair", then here: yena connect');
 	return p;
 }
 
 async function openSession(p: Pairing, app: {current?: App}, onStatus: (s: Status) => void): Promise<LinkSession> {
 	const priv = await deviceKey(p);
-	if (!devicePublic(priv).equals(Buffer.from(p.devicePub, 'base64'))) fail('The stored device key does not match this pairing: pair again with "yena connect <code>"');
+	if (!devicePublic(priv).equals(Buffer.from(p.devicePub, 'base64'))) fail('The stored device key does not match this pairing: pair again with "yena connect"');
 	const apiPub = Buffer.from(p.apiPub, 'base64');
 	const session = new LinkSession({
 		establish: () => connect(p.url, apiPub, priv),
@@ -329,7 +331,7 @@ async function cmdShell(p: Pairing): Promise<void> {
 
 async function cmdStatus(): Promise<void> {
 	const p = readPairing(dir);
-	if (!p) return say('Not paired. On the server run "./yenapi pair", then here: yena connect <code>');
+	if (!p) return say('Not paired. On the server run "./yenapi pair", then here: yena connect');
 	say(`Server:       ${p.url}\nPaired:       ${p.pairedAt.slice(0, 10)}\nFingerprint:  ${p.fingerprint}\nKey:          ${storeName(p.store)}\nApp folder:   ${dir}`);
 	const holder: {current?: App} = {};
 	const session = await openSession(p, holder, () => {});

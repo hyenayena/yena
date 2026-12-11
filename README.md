@@ -13,7 +13,7 @@ The monolith this repository used to be (host and console in one container) is o
   (`sh -s -- --force` replaces an old yena launcher in `~/.local/bin`).
 - Windows (PowerShell): `irm https://github.com/hyenayena/yena/releases/latest/download/install.ps1 | iex`
 
-Then on the server `./yenapi pair`, and here `yena connect <code>`. The app checks for a new version once a day and installs it for the next start (`yena update` does it now); it takes only a release whose manifest is signed with the release key built into it.
+Then on the server `./yenapi pair`, and here `yena connect`: it asks for the code in a hidden input (a code on the command line would stay in the shell's history; `yena connect <code>` still works). The app checks for a new version once a day and installs it for the next start (`yena update` does it now); it takes only a release whose manifest is signed with the release key built into it.
 
 ## Develop
 - `bun install`, then `bun run modules`: core (the Ink app the console is) is built into the app from its repository at the commit `modules.lock.json` names, checked out in `.modules/core` (not committed). `YENA_MODULES_FROM=<folder>` clones from a local checkout (`<folder>/core`) instead; a `.modules/core` that is a link to a working checkout is left as it is.
