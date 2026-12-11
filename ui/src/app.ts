@@ -1,3 +1,4 @@
+import {randomBytes} from 'node:crypto';
 import type {LinkSession, Message} from './link/session.js';
 import {holdStdin, readHidden, readLine} from './term/input.js';
 import {renderBlocks, sanitize, type Style, type StyledBlock} from './term/render.js';
@@ -108,6 +109,8 @@ export class App {
 	readonly #views = new Map<string, string>();
 	readonly #viewing = new Set<string>();
 	#next = 0;
+	/** Run and request ids are this process's: the server still holds runs of an app that quit mid-question. */
+	readonly #tag = randomBytes(4).toString('hex');
 	#questions: Promise<void> = Promise.resolve();
 	#term: {id: string; onData: (d: Buffer | string) => void; onResize: () => void; done: () => void; release: () => void} | undefined;
 	#catalog: CatalogEntry[] = [];
@@ -153,7 +156,7 @@ export class App {
 
 	/** Runs one console line on the server; resolves when it is done. */
 	run(line: string, io: RunIo = this.#io): {id: string; done: Promise<Done>} {
-		const id = `r${++this.#next}`;
+		const id = `r${++this.#next}-${this.#tag}`;
 		const done = new Promise<Done>(resolve => this.#runs.set(id, {resolve, io}));
 		this.#s.send({t: 'run', id, line});
 		return {id, done};
@@ -169,7 +172,7 @@ export class App {
 	 * returns a function that stops listening.
 	 */
 	request(m: Message & {t: string}, on: (answer: Message) => boolean | void): () => void {
-		const id = `q${++this.#next}`;
+		const id = `q${++this.#next}-${this.#tag}`;
 		const off = (): void => void this.#answers.delete(id);
 		this.#answers.set(id, a => {
 			if (on(a) === true) off();

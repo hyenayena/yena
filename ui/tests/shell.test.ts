@@ -60,10 +60,10 @@ test('a terminal goes to the run that asked for it (its view steps aside), and g
 	const sent: {t: string}[] = [];
 	const log: string[] = [];
 	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, recordingIo('default', log));
-	app.run('terminal', recordingIo('run', log));
+	const r1 = app.run('terminal', recordingIo('run', log));
 	const other = () => {};
 	process.stdin.on('readable', other);
-	app.handle({t: 'term', id: 't1', op: 'open', run: 'r1'});
+	app.handle({t: 'term', id: 't1', op: 'open', run: r1.id});
 	await Bun.sleep(10);
 	expect(log).toEqual(['run terminal']);
 	expect(process.stdin.listeners('readable')).not.toContain(other);
@@ -103,8 +103,8 @@ test('leaving the app cancels the runs still going on the server', () => {
 	const sent: {t: string; id?: string}[] = [];
 	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, recordingIo('default', []));
 	const a = app.run('dev check');
-	app.run('mod list');
-	app.handle({t: 'done', id: 'r2'});
+	const b = app.run('mod list');
+	app.handle({t: 'done', id: b.id});
 	app.cancelAll();
 	expect(sent.filter(m => m.t === 'cancel')).toEqual([{t: 'cancel', id: a.id}]);
 });

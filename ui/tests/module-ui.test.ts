@@ -10,7 +10,7 @@ import {createModuleUi, loadBundle} from '../src/shell/module-ui.js';
 
 const quiet = {info() {}, warn() {}, error() {}, debug() {}, child: () => quiet} as never;
 const io: RunIo = {print: () => {}, styled: () => {}, note: () => {}, ask: async () => true, prompt: async () => undefined, edit: async () => undefined, clipboard: () => true, terminal: s => s()};
-const code = (label: string) => `const React = require("react"); const kit = require("yena:kit"); module.exports = {default: {views: {hello: p => ({label: ${JSON.stringify(label)}, props: p.props, kit: typeof kit.TextField, call: p.call})}}};`;
+const code = (label: string) => `const React = require("react"); const kit = require("yena:kit"); require("yena:text"); module.exports = {default: {views: {hello: p => ({label: ${JSON.stringify(label)}, props: p.props, kit: typeof kit.TextField, call: p.call})}}};`;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('a bundle gets the app\'s react, ink and kit, and nothing else', () => {

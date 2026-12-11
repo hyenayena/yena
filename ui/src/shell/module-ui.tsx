@@ -8,6 +8,7 @@ import type {CommandContext, Logger, UiModule, UiViewProps} from '../api.js';
 import type {App} from '../app.js';
 import type {Message} from '../link/session.js';
 import * as kit from '../../.modules/core/src/kit/ui.js';
+import * as text from '../../.modules/core/src/kit/text.js';
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const VIEW = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
@@ -21,6 +22,7 @@ const SHARED: Record<string, unknown> = {
 	'react/jsx-dev-runtime': jsxRuntime,
 	ink: Ink,
 	'yena:kit': kit,
+	'yena:text': text,
 };
 
 export type ModuleEntry = {name: string; version: string; ui?: {sha256: string; size: number}; uiError?: string};

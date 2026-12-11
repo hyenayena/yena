@@ -20,24 +20,24 @@ test('a view the server asks for: its pieces joined, shown once, and the server 
 	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, quietIo());
 	const shown: unknown[] = [];
 	let leave!: () => void;
-	app.run('chat', {...quietIo(), view: async (kind, data) => {
+	const r1 = app.run('chat', {...quietIo(), view: async (kind, data) => {
 		shown.push([kind, data]);
 		await new Promise<void>(r => (leave = r));
 	}});
 	const json = JSON.stringify({provider: 'echo', req: {origin: 'user', fresh: true}});
-	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json.slice(0, 10), more: true});
-	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json.slice(10)});
-	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json});
+	app.handle({t: 'view', id: r1.id, q: 'q1', kind: 'chat', data: json.slice(0, 10), more: true});
+	app.handle({t: 'view', id: r1.id, q: 'q1', kind: 'chat', data: json.slice(10)});
+	app.handle({t: 'view', id: r1.id, q: 'q1', kind: 'chat', data: json});
 	await Bun.sleep(5);
 	expect(shown).toEqual([['chat', {provider: 'echo', req: {origin: 'user', fresh: true}}]]);
 	expect(sent.some(m => m.t === 'viewed')).toBe(false);
 	leave();
 	await Bun.sleep(5);
-	expect(sent.filter(m => m.t === 'viewed')).toEqual([{t: 'viewed', id: 'r1', q: 'q1'}] as never);
+	expect(sent.filter(m => m.t === 'viewed')).toEqual([{t: 'viewed', id: r1.id, q: 'q1'}] as never);
 
-	app.run('plain', quietIo());
-	app.handle({t: 'view', id: 'r2', q: 'q1', kind: 'chat', data: '{}'});
-	app.handle({t: 'view', id: 'r2', q: 'q2', kind: 'chat', data: 'not json'});
+	const r2 = app.run('plain', quietIo());
+	app.handle({t: 'view', id: r2.id, q: 'q1', kind: 'chat', data: '{}'});
+	app.handle({t: 'view', id: r2.id, q: 'q2', kind: 'chat', data: 'not json'});
 	await Bun.sleep(5);
 	expect(sent.filter(m => m.t === 'viewed').slice(1).map(m => m.error)).toEqual(['This console shows no views; run yena in a terminal', "The view's data is not JSON"]);
 });
