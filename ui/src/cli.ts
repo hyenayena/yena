@@ -198,40 +198,6 @@ function localCommands(session: LinkSession, app: App, p: Pairing): Command[] {
 				ctx.print(r.updated ? `Updated ${r.from} → ${r.to}; it starts next time` : `Not updated: ${r.reason}`);
 			},
 		},
-		{
-			name: 'chat',
-			description: 'Talk to the assistant (for now in the plain chat; its full view comes next)',
-			usage: 'chat [new|continue]',
-			args: [{name: 'new|continue', description: 'Start a new chat, or continue the last one (the default)', optional: true}],
-			agent: 'deny',
-			run: async (a, ctx) => {
-				const fresh = a[0] === 'new';
-				// Opening is buffered: a refusal shows in this console; an open chat takes the terminal with what it printed.
-				let buffered = '';
-				let write = (x: string) => void (buffered += x);
-				const chat = new ChatClient(session, {write: x => write(x), style});
-				app.onChat = m => chat.handle(m);
-				try {
-					if (!(await chat.open(fresh))) {
-						ctx.print(sanitize(buffered).replace(/\n+$/, ''));
-						return;
-					}
-					const go = async () => {
-						write = x => void process.stdout.write(x);
-						write(buffered);
-						const release = holdStdin();
-						try {
-							await chat.run();
-						} finally {
-							release();
-						}
-					};
-					await (ctx.suspend ? ctx.suspend(go) : go());
-				} finally {
-					app.onChat = undefined;
-				}
-			},
-		},
 	];
 }
 
