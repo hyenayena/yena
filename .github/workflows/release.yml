@@ -1,0 +1,47 @@
+# A release of the app: push a tag ui-v<version> (the version in package.json). Builds every target, signs the
+# manifest with the release key (secret YENA_RELEASE_KEY: the PEM that scripts/release.ts keygen made) and
+# publishes the GitHub release that install.sh, install.ps1 and the apps' self-update read.
+name: Release
+
+on:
+  push:
+    tags: ['ui-v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # macOS: Bun builds every target from there, and the macOS binaries get their (ad-hoc) signature.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: The tag names the version in package.json
+        run: |
+          version=$(bun -e 'console.log(require("./package.json").version)')
+          [ "$GITHUB_REF_NAME" = "ui-v$version" ] || { echo "Tag $GITHUB_REF_NAME, but package.json says $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: bun install --frozen-lockfile
+      - run: bun run modules
+      - run: bun run typecheck
+      - run: bun test
+      - name: Build and sign
+        env:
+          RELEASE_KEY_PEM: ${{ secrets.YENA_RELEASE_KEY }}
+        run: |
+          [ -n "$RELEASE_KEY_PEM" ] || { echo "The secret YENA_RELEASE_KEY is not set"; exit 1; }
+          key="$RUNNER_TEMP/release-key.pem"
+          (umask 077; printf '%s\n' "$RELEASE_KEY_PEM" > "$key")
+          YENA_RELEASE_KEY="$key" bun scripts/release.ts build
+          rm -f "$key"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/release/"$VERSION"/* --title "Yena $VERSION" --notes "The Yena app $VERSION." --latest --verify-tag

@@ -24,9 +24,10 @@ Then on the server `./yenapi pair`, and here `yena connect`: it asks for the cod
 - Tests and second copies: `YENA_UI_DIR=<folder>` keeps the app's files there, `YENA_UI_KEYSTORE=file` keeps the device key in a passphrase-locked file instead of the platform's store.
 
 ## Release
-1. Once: `bun scripts/release.ts keygen` makes the release key outside the repository (`~/.config/yena-release/release-key.pem`, or `$YENA_RELEASE_KEY`) and prints its public half for `src/update/release-key.ts`. Keep a backup of the private key: without it no update reaches installed apps.
-2. Set the version in `package.json`, then `bun scripts/release.ts build`: every target, `manifest.json` and its signature in `dist/release/<version>/`.
-3. Publish every file there as the GitHub release `ui-v<version>` of hyenayena/yena (marked latest).
+GitHub Actions builds and publishes releases (`.github/workflows/release.yml`); `ci.yml` typechecks and tests every push.
+1. Once: `bun scripts/release.ts keygen` makes the release key outside the repository (`~/.config/yena-release/release-key.pem`, or `$YENA_RELEASE_KEY`) and prints its public half: add it to `src/update/release-key.ts`. Put the private key (the whole PEM) in the repository's Actions secret `YENA_RELEASE_KEY`, and keep a backup of it: without it no update reaches installed apps.
+2. Set the version in `package.json`, commit, then tag and push: `git tag ui-v<version> && git push origin ui-v<version>`. The workflow checks the tag against `package.json`, tests, builds every target, signs `manifest.json` and publishes the release `ui-v<version>` (marked latest) with the binaries, the manifest, its signature and the installers.
+3. By hand instead: `bun scripts/release.ts build` writes the same files to `dist/release/<version>/`; publish them as that release.
 
 ## License
 
