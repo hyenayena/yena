@@ -4,7 +4,8 @@ import path from 'node:path';
 import type {CommandContext} from '../src/api.js';
 import {App, type RunIo} from '../src/app.js';
 import type {LinkSession} from '../src/link/session.js';
-import {doneError, lineOf, LOCAL_NAMES, remoteCommands} from '../src/shell/remote.js';
+import {doneError, lineOf, LOCAL_NAMES, remoteCommands, replaceRemote} from '../src/shell/remote.js';
+import type {Command} from '../src/api.js';
 
 test('a remote command line is quoted as the console reads it back', () => {
 	expect(lineOf('rules', ['add', 'a b', '"x', '--name=v'])).toBe('rules add "a b" "\\"x" --name=v');
@@ -79,4 +80,31 @@ test('src/api.ts is yenapi\'s api.ts (when YENAPI_DIR names a checkout)', () => 
 	if (!dir) return;
 	const ours = readFileSync(path.join(import.meta.dir, '..', 'src', 'api.ts'), 'utf8').split('\n').slice(2).join('\n');
 	expect(ours).toBe(readFileSync(path.join(dir, 'src', 'api.ts'), 'utf8'));
+});
+
+test('after a module change the server commands are replaced in place, core\'s own keep their places', () => {
+	const c = (name: string) => ({name, description: name, run: () => {}}) as Command;
+	const help = c('help');
+	const exit = c('exit');
+	const old = [c('mod'), c('gemini')];
+	const list = [help, ...old, exit];
+	const same = list;
+	const next = [c('mod'), c('grok')];
+	replaceRemote(list, old, next);
+	expect(list).toBe(same);
+	expect(list.map(x => x.name)).toEqual(['help', 'mod', 'grok', 'exit']);
+	replaceRemote(list, next, []);
+	expect(list.map(x => x.name)).toEqual(['help', 'exit']);
+	replaceRemote(list, [], [c('mod')]);
+	expect(list.map(x => x.name)).toEqual(['help', 'exit', 'mod']);
+});
+
+test('leaving the app cancels the runs still going on the server', () => {
+	const sent: {t: string; id?: string}[] = [];
+	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, recordingIo('default', []));
+	const a = app.run('dev check');
+	app.run('mod list');
+	app.handle({t: 'done', id: 'r2'});
+	app.cancelAll();
+	expect(sent.filter(m => m.t === 'cancel')).toEqual([{t: 'cancel', id: a.id}]);
 });

@@ -336,7 +336,7 @@ async function cmdShell(p: Pairing): Promise<void> {
 		return fail((err as Error).message);
 	}
 	ensureDir(dir);
-	await runShell({
+	const {reload} = await runShell({
 		session,
 		app,
 		dir,
@@ -347,6 +347,17 @@ async function cmdShell(p: Pairing): Promise<void> {
 		},
 	});
 	session.stop();
+	if (reload) {
+		// The same app again: a new connection, the server's commands read anew.
+		const argv = process.argv[0] === process.execPath && process.argv[1] && !process.argv[1].startsWith('/$bunfs') ? process.argv.slice(0, 2) : [process.execPath];
+		// This process lets go of the terminal: every key is the new app's.
+		process.stdin.removeAllListeners('readable');
+		process.stdin.removeAllListeners('data');
+		if (process.stdin.isTTY) process.stdin.setRawMode(false);
+		process.stdin.pause();
+		const child = Bun.spawn([...argv], {stdio: ['inherit', 'inherit', 'inherit']});
+		process.exit(await child.exited);
+	}
 	process.exit(0);
 }
 

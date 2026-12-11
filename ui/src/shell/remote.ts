@@ -68,3 +68,12 @@ export function remoteCommands(entries: readonly unknown[], run: (line: string, 
 	}
 	return out;
 }
+
+/** Puts `next` where the `old` server commands stood in core's list, in place (core keeps the same array). */
+export function replaceRemote(list: Command[], old: readonly Command[], next: readonly Command[]): void {
+	const gone = new Set(old);
+	const first = list.findIndex(c => gone.has(c));
+	const kept = list.filter(c => !gone.has(c));
+	const at = first < 0 ? kept.length : first;
+	list.splice(0, list.length, ...kept.slice(0, at), ...next, ...kept.slice(at));
+}

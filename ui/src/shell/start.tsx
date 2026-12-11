@@ -4,7 +4,7 @@ import {mkdirSync} from 'node:fs';
 import path from 'node:path';
 import type {Command, CommandContext} from '../api.js';
 import {ctxIo} from './io.js';
-import {doneError, remoteCommands} from './remote.js';
+import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
 import type {App} from '../app.js';
 import type {LinkSession} from '../link/session.js';
@@ -30,9 +30,9 @@ export type ShellDeps = {
 /**
  * The Yena console as the monolith had it: core's Ink app, its commands from the server's catalogue,
  * each run over the link and drawn in the app (questions in the panel, the editor and terminal programs
- * in the foreground). Resolves when the user leaves.
+ * in the foreground). Resolves when the user leaves (reload: they asked to start the app again).
  */
-export async function runShell(d: ShellDeps): Promise<void> {
+export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	const dataDir = path.join(d.dir, 'data', 'core');
 	mkdirSync(dataDir, {recursive: true, mode: 0o700});
 	const log = createLogger(path.join(d.dir, 'yena.log'));
@@ -41,14 +41,25 @@ export async function runShell(d: ShellDeps): Promise<void> {
 	setTerminalTitle(process.stdout, APP_TITLE);
 	loadPrefs(dataDir);
 
+	let remote: Command[] = [];
 	const run = async (line: string, ctx: CommandContext): Promise<void> => {
 		const r = d.app.run(line, ctxIo(ctx));
 		const done = await r.done;
 		await d.app.settled();
+		// A module installed, updated or removed changes the server's commands: core reads the list again after this run.
+		if (/^\s*mod\s/.test(line)) await refresh();
 		if (!done.ok) throw doneError(done);
 	};
-	const catalog = await d.app.requestCatalog();
-	const registry = createRegistry([...d.local, ...remoteCommands(catalog, run)], log, {events});
+	let reload = false;
+	remote = remoteCommands(await d.app.requestCatalog(), run);
+	const registry = createRegistry([...d.local, ...remote], log, {events, reload: () => void (reload = true)});
+	/** Puts the server's current commands in place of the old ones in core's list (core builds its catalogue from it). */
+	async function refresh(): Promise<void> {
+		const next = remoteCommands(await d.app.requestCatalog(), run);
+		replaceRemote(registry.commands, remote, next);
+		remote = next;
+	}
+	d.app.afterFresh = () => void refresh().catch(() => {});
 
 	const proxy = process.stdin.isTTY ? createInputProxy(process.stdin) : undefined;
 	const mouse = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
@@ -64,5 +75,8 @@ export async function runShell(d: ShellDeps): Promise<void> {
 		await instance.waitUntilExit();
 	} finally {
 		mouse?.shutdown();
+		d.app.afterFresh = undefined;
+		d.app.cancelAll();
 	}
+	return {reload};
 }

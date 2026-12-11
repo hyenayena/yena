@@ -160,7 +160,20 @@ export class App {
 	}
 
 	/** The api started a fresh session: a run that sends no `run.lost` soon ended (or never started) while away. */
+	/** Told after a fresh session (the server may have restarted: its commands may have changed). */
+	afterFresh: (() => void) | undefined;
+
+	/** Cancels every run still going (the app is leaving: none is left running on the server for nobody). */
+	cancelAll(): void {
+		for (const id of this.#runs.keys()) this.#s.send({t: 'cancel', id});
+	}
+
+	get running(): number {
+		return this.#runs.size;
+	}
+
 	onFresh(): void {
+		this.afterFresh?.();
 		for (const [id, r] of this.#runs) {
 			r.lostTimer = setTimeout(() => this.#finish(id, {ok: false, lost: true, message: 'The connection was reset while this command ran; its end was not seen'}), LOST_WAIT_MS);
 		}
