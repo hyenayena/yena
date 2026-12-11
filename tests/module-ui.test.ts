@@ -94,3 +94,56 @@ test('a secret prompt\'s answer goes as nb, its cancel too (the api takes nothin
 	app.handle({t: 'done', id, ok: true});
 	await run.done;
 });
+
+test('warm fetches every bundle the app does not have, once, so a view then opens from the kept code', async () => {
+	const dir = mkdtempSync(path.join(tmpdir(), 'yena-mod-'));
+	const one = code('one');
+	const two = code('two');
+	const asked: string[] = [];
+	const app: App = new App(
+		{
+			send: (m: Message) => {
+				asked.push(m.t === 'bundle' ? `bundle ${String(m.name)}` : String(m.t));
+				const id = m.id;
+				setTimeout(() => {
+					if (m.t === 'modules')
+						app.handle({t: 'modules.list', id, modules: [{name: 'a', version: '1', ui: {sha256: hash(one), size: one.length}}, {name: 'b', version: '1', ui: {sha256: hash(two), size: two.length}}]});
+					if (m.t === 'bundle') {
+						const body = m.name === 'a' ? one : two;
+						app.handle({t: 'data', id, n: 0, b64: Buffer.from(body).toString('base64'), last: true});
+						app.handle({t: 'bundle.done', id, size: body.length, sha256: hash(body)});
+					}
+				}, 5);
+			},
+		} as unknown as LinkSession,
+		io,
+	);
+	const ui = createModuleUi(app, dir, quiet);
+	let label: string | undefined;
+	const ctx = {mount: async (build: (c: MountControl) => unknown) => void (label = (build({close() {}} as MountControl) as {label: string}).label)} as unknown as CommandContext;
+	// A view asked for while the warm-up fetches its bundle waits for that same download.
+	await Promise.all([ui.warm(), ui({module: 'a', view: 'hello'}, ctx)]);
+	expect(label).toBe('one');
+	expect(asked.filter(a => a.startsWith('bundle')).sort()).toEqual(['bundle a', 'bundle b']);
+	expect(readdirSync(path.join(dir, 'bundles')).sort()).toEqual([`${hash(one)}.js`, `${hash(two)}.js`].sort());
+	asked.length = 0;
+	await ui({module: 'b', view: 'hello'}, ctx);
+	expect(label).toBe('two');
+	expect(asked).toEqual(['modules']);
+	await ui.warm();
+	expect(asked).toEqual(['modules', 'modules']);
+	rmSync(dir, {recursive: true, force: true});
+});
+
+test('a server notice reaches the app\'s console, its text made safe; an empty one is dropped', () => {
+	const app = new App({send: () => true} as unknown as LinkSession, io);
+	const got: unknown[] = [];
+	app.onNotice = n => void got.push(n);
+	app.handle({t: 'notice', text: 'Updates: chat 0.8.0\x1b[2J', detail: 'mod update', alert: true});
+	app.handle({t: 'notice', text: ' '});
+	app.handle({t: 'notice', text: 'later'});
+	expect(got).toEqual([
+		{text: 'Updates: chat 0.8.0', detail: 'mod update', alert: true},
+		{text: 'later', alert: false},
+	]);
+});

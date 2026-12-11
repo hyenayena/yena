@@ -31,6 +31,12 @@ test('the catalogue becomes core commands; core\'s own names stay the app\'s', a
 	expect(a.subcommands?.[0]).toMatchObject({name: 'secret', aliases: ['sec'], options: [{name: '--json', description: 'J'}]});
 	await a.run(['secret', 'gh token'], {} as CommandContext);
 	expect(lines).toEqual(['account secret "gh token"']);
+	expect(a.autostart).toBeUndefined();
+});
+
+test('a command the server marks autostart runs when the console starts (the chat opens, as in the monolith)', () => {
+	const cmds = remoteCommands([{name: 'chat', description: 'Chat', autostart: true}, {name: 'web', description: 'Web', autostart: 'yes'}], async () => {});
+	expect(cmds.map(c => [c.name, c.autostart])).toEqual([['chat', true], ['web', undefined]]);
 });
 
 test('a failed run becomes core\'s command error with its kind', () => {

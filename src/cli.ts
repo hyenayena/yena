@@ -359,6 +359,7 @@ async function cmdConsole(): Promise<void> {
 	});
 	const app = new App(session, lineIo(t => process.stdout.write(t), style));
 	holder.current = app;
+	app.onNotice = n => say(n.detail ? `${n.text} (${n.detail})` : n.text, n.alert ? 'warn' : 'accent');
 	say(`Connecting to ${p.url}…`, 'muted');
 	try {
 		await session.start();
@@ -433,6 +434,9 @@ async function cmdShell(p: Pairing): Promise<void> {
 	});
 	const app = new App(session, lineIo(t => process.stdout.write(t), style));
 	holder.current = app;
+	// The server's notices (updates offered at the start, …) wait until the console can show them.
+	const early: {text: string; detail?: string}[] = [];
+	app.onNotice = ({text, detail}) => (notice ? notice(text, detail) : void early.push({text, ...(detail !== undefined && {detail})}));
 	say(`Connecting to ${p.name} (${p.url})…`, 'muted');
 	try {
 		await session.start();
@@ -447,6 +451,7 @@ async function cmdShell(p: Pairing): Promise<void> {
 		local: restart => localCommands(session, app, p, restart),
 		ready: n => {
 			notice = n;
+			for (const e of early.splice(0)) n(e.text, e.detail);
 			void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && n(note));
 		},
 	});

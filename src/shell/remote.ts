@@ -8,7 +8,7 @@ export const LOCAL_NAMES = new Set(['help', 'echo', 'ui', 'settings', 'clear', '
 
 type Arg = {name?: unknown; description?: unknown; optional?: unknown; repeatable?: unknown};
 type Opt = {name?: unknown; aliases?: unknown; value?: unknown; description?: unknown; repeatable?: unknown};
-type Entry = {name?: unknown; aliases?: unknown; description?: unknown; usage?: unknown; agent?: unknown; subs?: unknown; args?: unknown; options?: unknown; notes?: unknown};
+type Entry = {name?: unknown; aliases?: unknown; description?: unknown; usage?: unknown; agent?: unknown; subs?: unknown; args?: unknown; options?: unknown; notes?: unknown; autostart?: unknown};
 
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
 const list = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -63,6 +63,8 @@ export function remoteCommands(entries: readonly unknown[], run: (line: string, 
 			options: options(e.options),
 			notes: list<unknown>(e.notes).filter((x): x is string => typeof x === 'string'),
 			subcommands: subs(e.subs),
+			// Run when the console starts, as the monolith's window did (the chat opens).
+			...(e.autostart === true && {autostart: true}),
 			run: (a, ctx) => run(lineOf(name, a), ctx),
 		});
 	}

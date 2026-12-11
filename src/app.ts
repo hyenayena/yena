@@ -190,6 +190,8 @@ export class App {
 	/** The api started a fresh session: a run that sends no `run.lost` soon ended (or never started) while away. */
 	/** Told after a fresh session (the server may have restarted: its commands may have changed). */
 	afterFresh: (() => void) | undefined;
+	/** A notice from the server (updates offered, …): `alert` when it came at the app's start. */
+	onNotice: ((n: {text: string; detail?: string; alert: boolean}) => void) | undefined;
 
 	/** Cancels every run still going (the app is leaving: none is left running on the server for nobody). */
 	cancelAll(): void {
@@ -276,6 +278,12 @@ export class App {
 			case 'chat':
 			case 'chat.closed':
 				return this.onChat?.(m);
+			case 'notice': {
+				const text = sanitize(String(m.text ?? '')).trim();
+				if (text === '') return;
+				const detail = typeof m.detail === 'string' ? sanitize(m.detail).trim() : '';
+				return this.onNotice?.({text, ...(detail !== '' && {detail}), alert: m.alert === true});
+			}
 			default:
 				// Channels this version does not show (modules) and newer messages: ignored.
 				return;

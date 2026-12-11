@@ -52,13 +52,20 @@ export const listModules = (app: App): Promise<Map<string, ModuleEntry>> =>
 		});
 	});
 
+/** Shows a module's view the server asked for; `warm` fetches the bundles the app does not have yet, ahead of any view. */
+export type ModuleUi = ((data: Record<string, unknown>, ctx: CommandContext) => Promise<void>) & {warm: () => Promise<void>};
+
 /**
  * The modules' views in the app: the list (with each bundle's hash) from the server, bundles kept on disk by their hash
  * (so a change on the server, versioned or not, is fetched again once), checked before they run, and their calls.
+ * The bundles are fetched in the background when the console starts (`warm`), so a view opens without a download.
  */
-export function createModuleUi(app: App, dir: string, log: Logger) {
+export function createModuleUi(app: App, dir: string, log: Logger): ModuleUi {
 	const cache = path.join(dir, 'bundles');
-	const loaded = new Map<string, UiModule>();
+	// By module: the hash its views were run from and those views (an older hash's are let go).
+	const loaded = new Map<string, {hash: string; ui: UiModule}>();
+	// Code by hash, once read or fetched and checked: a view opened again neither reads nor hashes it again.
+	const codes = new Map<string, Promise<string>>();
 
 	const list = (): Promise<Map<string, ModuleEntry>> => listModules(app);
 
@@ -99,8 +106,7 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		});
 
 	/** The bundle with this hash: from disk when it is there and whole, else from the server (then kept). */
-	const codeOf = async (name: string, hash: string): Promise<string> => {
-		if (!HASH.test(hash)) throw new Error(`module "${name}" sent a bad hash`);
+	const read = async (name: string, hash: string): Promise<string> => {
 		const file = path.join(cache, `${hash}.js`);
 		try {
 			const kept = readFileSync(file);
@@ -117,11 +123,24 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		return got.toString();
 	};
 
-	/** Removes kept bundles no module of this server lists any more. */
+	/** The code with this hash, read or fetched once however many ask for it at the same time. */
+	const codeOf = (name: string, hash: string): Promise<string> => {
+		if (!HASH.test(hash)) return Promise.reject(new Error(`module "${name}" sent a bad hash`));
+		const have = codes.get(hash);
+		if (have) return have;
+		const job = read(name, hash);
+		codes.set(hash, job);
+		job.catch(() => codes.delete(hash));
+		return job;
+	};
+
+	/** Lets go of kept bundles (on disk and in memory) no module of this server lists any more. */
 	const prune = (entries: Map<string, ModuleEntry>): void => {
-		const live = new Set([...entries.values()].flatMap(e => (e.ui ? [`${e.ui.sha256}.js`] : [])));
+		const live = new Set([...entries.values()].flatMap(e => (e.ui ? [e.ui.sha256] : [])));
+		for (const h of codes.keys()) if (!live.has(h)) codes.delete(h);
+		for (const [name, l] of loaded) if (!live.has(l.hash)) loaded.delete(name);
 		try {
-			for (const f of readdirSync(cache)) if (f.endsWith('.js') && !live.has(f)) rmSync(path.join(cache, f), {force: true});
+			for (const f of readdirSync(cache)) if (f.endsWith('.js') && !live.has(f.slice(0, -3))) rmSync(path.join(cache, f), {force: true});
 		} catch {}
 	};
 
@@ -131,19 +150,29 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		const entry = entries.get(name);
 		if (!entry) throw new Error(`module "${name}" is not on the server`);
 		if (!entry.ui) throw new Error(entry.uiError ? `module "${name}"'s views did not build on the server: ${entry.uiError}` : `module "${name}" has no views for the app`);
-		const key = `${name}@${entry.ui.sha256}`;
-		const have = loaded.get(key);
-		if (have) return have;
-		const ui = loadBundle(await codeOf(name, entry.ui.sha256), name);
-		loaded.set(key, ui);
+		const hash = entry.ui.sha256;
+		const have = loaded.get(name);
+		if (have?.hash === hash) return have.ui;
+		const ui = loadBundle(await codeOf(name, hash), name);
+		loaded.set(name, {hash, ui});
 		prune(entries);
 		return ui;
+	};
+
+	const warm = async (): Promise<void> => {
+		const entries = await list();
+		prune(entries);
+		const started = Date.now();
+		const want = [...entries.values()].filter(e => e.ui && HASH.test(e.ui.sha256));
+		const got = await Promise.allSettled(want.map(e => codeOf(e.name, e.ui!.sha256)));
+		const failed = got.filter(r => r.status === 'rejected').length;
+		log.info('module ui warmed', {modules: want.length, failed, ms: Date.now() - started});
 	};
 
 	const call = (module: string, op: string, arg?: unknown) => callModule(app, module, op, arg);
 
 	/** Shows a module's view the server asked for (`view` of kind `module`) until the view closes. */
-	return async (data: Record<string, unknown>, ctx: CommandContext): Promise<void> => {
+	const show = async (data: Record<string, unknown>, ctx: CommandContext): Promise<void> => {
 		const {module, view, props} = data;
 		if (typeof module !== 'string' || !NAME.test(module) || typeof view !== 'string' || !VIEW.test(view)) throw new Error('The view to show is not valid');
 		if (!ctx.mount) throw new Error('This console shows no views');
@@ -153,6 +182,7 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		const viewProps = (control: UiViewProps['control']): UiViewProps => ({props, call: (op, arg) => call(module, op, arg), control});
 		await ctx.mount(control => make(viewProps(control)), {target: 'panel'});
 	};
+	return Object.assign(show, {warm});
 }
 
 /** Asks a module on the server (`call`): its answer, or the error it gave. */

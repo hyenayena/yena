@@ -51,7 +51,10 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		const done = await r.done;
 		await d.app.settled();
 		// A module installed, updated or removed changes the server's commands: core reads the list again after this run.
-		if (/^\s*mod\s/.test(line)) await refresh();
+		if (/^\s*mod\s/.test(line)) {
+			await refresh();
+			warm();
+		}
 		if (!done.ok) throw doneError(done);
 	};
 	let reload = false;
@@ -70,7 +73,13 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		replaceRemote(registry.commands, remote, next);
 		remote = next;
 	}
-	d.app.afterFresh = () => void refresh().catch(() => {});
+	/** Fetches the modules' views in the background, so the first one opens without waiting for its download. */
+	const warm = () => void moduleView.warm().catch(err => log.warn('module ui not warmed', {err}));
+	d.app.afterFresh = () => {
+		void refresh().catch(() => {});
+		warm();
+	};
+	warm();
 
 	const proxy = process.stdin.isTTY ? createInputProxy(process.stdin) : undefined;
 	const mouse = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
