@@ -7,9 +7,11 @@ import {writePrivate} from './paths.js';
 export type KeyStoreKind = 'keychain' | 'secret-service' | 'dpapi' | 'file';
 
 const SERVICE = 'yena-link';
-const ACCOUNT = 'device';
-const DPAPI_FILE = 'device-key.dpapi';
-const LOCKED_FILE = 'device-key.locked';
+// Each server has its own device key, kept under its slot; the empty slot is the one key of an app from before
+// several servers (its names stay as they were, so an update keeps working with it).
+const account = (slot = ''): string => (slot ? `device-${slot}` : 'device');
+const dpapiFile = (slot = ''): string => (slot ? `device-key-${slot}.dpapi` : 'device-key.dpapi');
+const lockedFile = (slot = ''): string => (slot ? `device-key-${slot}.locked` : 'device-key.locked');
 // scrypt N=2^17, r=8, p=1: about 0.3 s and 128 MiB, so a stolen file is slow to guess.
 const KDF = {N: 1 << 17, r: 8, p: 1, maxmem: 256 * 1024 * 1024} as const;
 
@@ -24,7 +26,7 @@ export const run: Run = (cmd, input) => {
 	}
 };
 
-export type KeyStoreDeps = {dir: string; platform?: NodeJS.Platform; run?: Run; env?: Record<string, string | undefined>};
+export type KeyStoreDeps = {dir: string; slot?: string; platform?: NodeJS.Platform; run?: Run; env?: Record<string, string | undefined>};
 
 /** The secure store this machine offers, if any (the file is the fallback, chosen by the caller). */
 export function platformStore(deps: KeyStoreDeps): Exclude<KeyStoreKind, 'file'> | undefined {
@@ -46,10 +48,10 @@ export function saveKey(kind: Exclude<KeyStoreKind, 'file'>, key: Uint8Array, de
 	const b64 = Buffer.from(key).toString('base64');
 	if (kind === 'keychain') {
 		// Through `security -i` on stdin: the key never appears in a process list.
-		return exec(['/usr/bin/security', '-i'], `add-generic-password -U -s ${SERVICE} -a ${ACCOUNT} -l "Yena device key" -w ${b64}\n`).ok && loadKey(kind, deps)?.equals(Buffer.from(key)) === true;
+		return exec(['/usr/bin/security', '-i'], `add-generic-password -U -s ${SERVICE} -a ${account(deps.slot)} -l "Yena device key" -w ${b64}\n`).ok && loadKey(kind, deps)?.equals(Buffer.from(key)) === true;
 	}
-	if (kind === 'secret-service') return exec(['secret-tool', 'store', '--label=Yena device key', 'service', SERVICE, 'account', ACCOUNT], b64).ok;
-	const file = path.join(deps.dir, DPAPI_FILE);
+	if (kind === 'secret-service') return exec(['secret-tool', 'store', '--label=Yena device key', 'service', SERVICE, 'account', account(deps.slot)], b64).ok;
+	const file = path.join(deps.dir, dpapiFile(deps.slot));
 	const script = `Add-Type -AssemblyName System.Security; $b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim()); $p=[Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'); [IO.File]::WriteAllBytes(${psQuote(file)},$p)`;
 	return exec(['powershell', '-NoProfile', '-NonInteractive', '-Command', script], b64).ok;
 }
@@ -57,10 +59,10 @@ export function saveKey(kind: Exclude<KeyStoreKind, 'file'>, key: Uint8Array, de
 export function loadKey(kind: Exclude<KeyStoreKind, 'file'>, deps: KeyStoreDeps): Buffer | undefined {
 	const exec = deps.run ?? run;
 	let out: {ok: boolean; out: string};
-	if (kind === 'keychain') out = exec(['/usr/bin/security', 'find-generic-password', '-s', SERVICE, '-a', ACCOUNT, '-w']);
-	else if (kind === 'secret-service') out = exec(['secret-tool', 'lookup', 'service', SERVICE, 'account', ACCOUNT]);
+	if (kind === 'keychain') out = exec(['/usr/bin/security', 'find-generic-password', '-s', SERVICE, '-a', account(deps.slot), '-w']);
+	else if (kind === 'secret-service') out = exec(['secret-tool', 'lookup', 'service', SERVICE, 'account', account(deps.slot)]);
 	else {
-		const file = path.join(deps.dir, DPAPI_FILE);
+		const file = path.join(deps.dir, dpapiFile(deps.slot));
 		if (!existsSync(file)) return undefined;
 		const script = `Add-Type -AssemblyName System.Security; $p=[IO.File]::ReadAllBytes(${psQuote(file)}); [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($p,$null,'CurrentUser'))`;
 		out = exec(['powershell', '-NoProfile', '-NonInteractive', '-Command', script]);
@@ -72,15 +74,15 @@ export function loadKey(kind: Exclude<KeyStoreKind, 'file'>, deps: KeyStoreDeps)
 
 export function deleteKey(kind: KeyStoreKind, deps: KeyStoreDeps): void {
 	const exec = deps.run ?? run;
-	if (kind === 'keychain') exec(['/usr/bin/security', 'delete-generic-password', '-s', SERVICE, '-a', ACCOUNT]);
-	else if (kind === 'secret-service') exec(['secret-tool', 'clear', 'service', SERVICE, 'account', ACCOUNT]);
-	else rmSync(path.join(deps.dir, kind === 'dpapi' ? DPAPI_FILE : LOCKED_FILE), {force: true});
+	if (kind === 'keychain') exec(['/usr/bin/security', 'delete-generic-password', '-s', SERVICE, '-a', account(deps.slot)]);
+	else if (kind === 'secret-service') exec(['secret-tool', 'clear', 'service', SERVICE, 'account', account(deps.slot)]);
+	else rmSync(path.join(deps.dir, kind === 'dpapi' ? dpapiFile(deps.slot) : lockedFile(deps.slot)), {force: true});
 }
 
 type Locked = {v: 1; kdf: 'scrypt'; N: number; r: number; p: number; salt: string; iv: string; data: string; tag: string};
 
 /** The fallback: the key in a file, AES-256-GCM under a key scrypt makes from the passphrase. */
-export function saveLocked(key: Uint8Array, passphrase: string, dir: string): void {
+export function saveLocked(key: Uint8Array, passphrase: string, dir: string, slot = ''): void {
 	const salt = randomBytes(16);
 	const iv = randomBytes(12);
 	const k = scryptSync(passphrase.normalize('NFC'), salt, 32, KDF);
@@ -88,12 +90,12 @@ export function saveLocked(key: Uint8Array, passphrase: string, dir: string): vo
 	c.setAAD(Buffer.from('yena device key v1'));
 	const data = Buffer.concat([c.update(key), c.final()]);
 	const locked: Locked = {v: 1, kdf: 'scrypt', N: KDF.N, r: KDF.r, p: KDF.p, salt: salt.toString('base64'), iv: iv.toString('base64'), data: data.toString('base64'), tag: c.getAuthTag().toString('base64')};
-	writePrivate(path.join(dir, LOCKED_FILE), `${JSON.stringify(locked)}\n`);
+	writePrivate(path.join(dir, lockedFile(slot)), `${JSON.stringify(locked)}\n`);
 }
 
 /** The key, or undefined for a wrong passphrase; throws when the file is missing or damaged. */
-export function loadLocked(passphrase: string, dir: string): Buffer | undefined {
-	const raw = JSON.parse(readFileSync(path.join(dir, LOCKED_FILE), 'utf8')) as Locked;
+export function loadLocked(passphrase: string, dir: string, slot = ''): Buffer | undefined {
+	const raw = JSON.parse(readFileSync(path.join(dir, lockedFile(slot)), 'utf8')) as Locked;
 	if (raw.v !== 1 || raw.kdf !== 'scrypt' || raw.N > 1 << 20 || raw.r > 16 || raw.p > 4) throw new Error('The locked key file is damaged');
 	const k = scryptSync(passphrase.normalize('NFC'), Buffer.from(raw.salt, 'base64'), 32, {N: raw.N, r: raw.r, p: raw.p, maxmem: KDF.maxmem * 4});
 	const d = createDecipheriv('aes-256-gcm', k, Buffer.from(raw.iv, 'base64'));

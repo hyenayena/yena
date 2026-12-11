@@ -25,8 +25,8 @@ export type ShellDeps = {
 	session: LinkSession;
 	app: App;
 	dir: string;
-	/** The app's own console commands (status, update). */
-	local: Command[];
+	/** The app's own console commands (status, server, update); `restart` starts the console again when it closes. */
+	local: (restart: () => void) => Command[];
 	/** Called once the shell can show notices: hands back the function that shows one. */
 	ready?: (notice: (text: string, detail?: string) => void) => void;
 };
@@ -59,7 +59,8 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	const moduleView = createModuleUi(d.app, d.dir, log.child('modules'));
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
-	const registry = createRegistry([...d.local, ...remote], log, {events, reload: () => void (reload = true)});
+	const restart = () => void (reload = true);
+	const registry = createRegistry([...d.local(restart), ...remote], log, {events, reload: restart});
 	// core's settings show the server's tabs beside the app's Appearance.
 	const at = registry.commands.findIndex(c => c.name === 'settings');
 	if (at >= 0) registry.commands[at] = withRemoteSettings(registry.commands[at]!, (op, arg) => callModule(d.app, 'core', op, arg), log.child('settings'));
