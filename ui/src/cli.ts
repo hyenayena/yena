@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import pkg from '../package.json';
-import {App} from './app.js';
+import {App, lineIo} from './app.js';
 import {ChatClient} from './chat.js';
 import {connect, devicePublic, LinkError, pair} from './link/handshake.js';
 import {LinkSession, type Status} from './link/session.js';
@@ -11,8 +11,10 @@ import {deleteKey, loadKey, loadLocked, platformStore, saveKey, saveLocked, type
 import {configDir, ensureDir, readPairing, removePairing, writePairing, type Pairing} from './store/paths.js';
 import {backgroundUpdate, update} from './update/updater.js';
 import path from 'node:path';
-import {readHidden, readLine} from './term/input.js';
-import {renderBlocks, type Style} from './term/render.js';
+import {holdStdin, readHidden, readLine} from './term/input.js';
+import {renderBlocks, sanitize, type Style} from './term/render.js';
+import {runShell} from './shell/start.js';
+import type {Command} from './api.js';
 
 const VERSION = pkg.version;
 const dir = configDir();
@@ -146,7 +148,7 @@ async function cmdRun(line: string): Promise<void> {
 	const session = await openSession(paired(), holder, s => {
 		if (s.state === 'waiting' && s.ms > 0) process.stderr.write(`${s.reason}; trying again…\n`);
 	});
-	const app = new App(session, {write: t => process.stdout.write(t), style});
+	const app = new App(session, lineIo(t => process.stdout.write(t), style));
 	holder.current = app;
 	try {
 		await session.start();
@@ -167,8 +169,75 @@ async function cmdRun(line: string): Promise<void> {
 	process.exit(0);
 }
 
+/** The app's own commands in the Ink console. */
+function localCommands(session: LinkSession, app: App, p: Pairing): Command[] {
+	return [
+		{
+			name: 'status',
+			description: 'The server this app is paired with and the connection',
+			usage: 'status',
+			agent: 'safe',
+			run: (_a, ctx) =>
+				ctx.print(
+					[
+						`Server:       ${p.url}${session.api ? ` (yenapi ${session.api})` : ''}`,
+						`Connection:   ${session.connected ? 'connected' : 'reconnecting'}`,
+						`Fingerprint:  ${p.fingerprint}`,
+						`Paired:       ${p.pairedAt.slice(0, 10)}`,
+						`App:          Yena ${VERSION} · ${dir}`,
+					].join('\n'),
+				),
+		},
+		{
+			name: 'update',
+			description: 'Install the newest version of this app (it starts next time)',
+			usage: 'update',
+			agent: 'deny',
+			run: async (_a, ctx) => {
+				const r = await update({version: VERSION});
+				ctx.print(r.updated ? `Updated ${r.from} → ${r.to}; it starts next time` : `Not updated: ${r.reason}`);
+			},
+		},
+		{
+			name: 'chat',
+			description: 'Talk to the assistant (for now in the plain chat; its full view comes next)',
+			usage: 'chat [new|continue]',
+			args: [{name: 'new|continue', description: 'Start a new chat, or continue the last one (the default)', optional: true}],
+			agent: 'deny',
+			run: async (a, ctx) => {
+				const fresh = a[0] === 'new';
+				// Opening is buffered: a refusal shows in this console; an open chat takes the terminal with what it printed.
+				let buffered = '';
+				let write = (x: string) => void (buffered += x);
+				const chat = new ChatClient(session, {write: x => write(x), style});
+				app.onChat = m => chat.handle(m);
+				try {
+					if (!(await chat.open(fresh))) {
+						ctx.print(sanitize(buffered).replace(/\n+$/, ''));
+						return;
+					}
+					const go = async () => {
+						write = x => void process.stdout.write(x);
+						write(buffered);
+						const release = holdStdin();
+						try {
+							await chat.run();
+						} finally {
+							release();
+						}
+					};
+					await (ctx.suspend ? ctx.suspend(go) : go());
+				} finally {
+					app.onChat = undefined;
+				}
+			},
+		},
+	];
+}
+
 async function cmdConsole(): Promise<void> {
 	const p = paired();
+	if (process.stdin.isTTY && process.stdout.isTTY && process.env['YENA_UI_LINE'] !== '1') return cmdShell(p);
 	const holder: {current?: App} = {};
 	let shownDrop = false;
 	let stopped: string | undefined;
@@ -184,7 +253,7 @@ async function cmdConsole(): Promise<void> {
 			say(s.error.message, 'error');
 		}
 	});
-	const app = new App(session, {write: t => process.stdout.write(t), style});
+	const app = new App(session, lineIo(t => process.stdout.write(t), style));
 	holder.current = app;
 	say(`Connecting to ${p.url}…`, 'muted');
 	try {
@@ -195,7 +264,7 @@ async function cmdConsole(): Promise<void> {
 	say(`Yena ${VERSION} · server ${session.api} · ${p.url}  (exit to leave)`, 'muted');
 	ensureDir(dir);
 	void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && say(note, 'ok'));
-	app.requestCatalog();
+	void app.requestCatalog();
 	const history: string[] = [];
 	for (;;) {
 		if (stopped) process.exit(1);
@@ -237,8 +306,46 @@ async function cmdConsole(): Promise<void> {
 		process.off('SIGINT', onInt);
 		await app.settled();
 		if (d && !d.ok) say(d.message ?? 'Failed', d.lost ? 'warn' : 'error');
-		if (t.split(/\s+/)[0] === 'mod') app.requestCatalog();
+		if (t.split(/\s+/)[0] === 'mod') void app.requestCatalog();
 	}
+	session.stop();
+	process.exit(0);
+}
+
+async function cmdShell(p: Pairing): Promise<void> {
+	const holder: {current?: App} = {};
+	let notice: ((text: string, detail?: string) => void) | undefined;
+	let away = false;
+	const session = await openSession(p, holder, s => {
+		if (s.state === 'waiting' && !away) {
+			away = true;
+			notice?.(`${s.reason}; reconnecting…`);
+		} else if (s.state === 'connected' && away) {
+			away = false;
+			notice?.(s.resumed ? 'Reconnected' : 'Reconnected (a new session: what ran meanwhile shows from here)');
+		} else if (s.state === 'stopped') {
+			notice?.(s.error.message, 'The app cannot reach the server any more; exit and start it again');
+		}
+	});
+	const app = new App(session, lineIo(t => process.stdout.write(t), style));
+	holder.current = app;
+	say(`Connecting to ${p.url}…`, 'muted');
+	try {
+		await session.start();
+	} catch (err) {
+		return fail((err as Error).message);
+	}
+	ensureDir(dir);
+	await runShell({
+		session,
+		app,
+		dir,
+		local: localCommands(session, app, p),
+		ready: n => {
+			notice = n;
+			void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && n(note));
+		},
+	});
 	session.stop();
 	process.exit(0);
 }

@@ -2,7 +2,7 @@ import {expect, test} from 'bun:test';
 import {mkdtempSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {App, jsonPieces} from '../src/app.js';
+import {App, lineIo, jsonPieces} from '../src/app.js';
 import type {LinkSession} from '../src/link/session.js';
 import {loadLocked, platformStore, saveLocked} from '../src/store/keys.js';
 import {configDir} from '../src/store/paths.js';
@@ -35,7 +35,7 @@ test('pieces of edited text stay under the size even when every character needs 
 
 test('completion: commands, aliases, subcommands and options from the catalogue', () => {
 	const sent: unknown[] = [];
-	const app = new App({send: (m: unknown) => void sent.push(m)} as unknown as LinkSession, {write: () => {}, style: () => ({color: false, width: 80})});
+	const app = new App({send: (m: unknown) => void sent.push(m)} as unknown as LinkSession, lineIo(() => {}, () => ({color: false, width: 80})));
 	app.handle({t: 'catalog.list', id: 'c1', commands: [{name: 'account', subs: [{name: 'secret', aliases: ['sec']}, {name: 'show', options: [{name: '--json'}]}]}], more: true});
 	app.handle({t: 'catalog.list', id: 'c1', commands: [{name: 'mod', subs: []}]});
 	expect(app.complete('ac')).toEqual([['account '], 'ac']);
@@ -46,7 +46,7 @@ test('completion: commands, aliases, subcommands and options from the catalogue'
 
 test('a run ends with done; one the server never saw ends as lost after a fresh session', async () => {
 	const sent: {t: string; id?: string}[] = [];
-	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, {write: () => {}, style: () => ({color: false, width: 80})});
+	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, lineIo(() => {}, () => ({color: false, width: 80})));
 	const a = app.run('mod list');
 	app.handle({t: 'done', id: a.id, error: {message: 'bad\x1b[2J', kind: 'usage'}});
 	expect(await a.done).toEqual({ok: false, message: 'bad', kind: 'usage'});
@@ -87,7 +87,7 @@ test('a run line with a secret is never sent and ends as blocked; a blocked answ
 	let app: App | undefined;
 	const session = new LinkSession({establish: () => Promise.reject(new Error('offline')), hello: {ui: '0.1.0', platform: 'macos', arch: 'aarch64'}, onMessage: () => {}, onBlocked: (m, p, d) => app?.blocked(m, p, d)});
 	const out: string[] = [];
-	app = new App(session, {write: t => void out.push(t), style: () => ({color: false, width: 80})});
+	app = new App(session, lineIo(t => void out.push(t), () => ({color: false, width: 80})));
 	const r = app.run(`account add gh --token ${secret}`);
 	const d = await r.done;
 	expect(d.ok).toBe(false);

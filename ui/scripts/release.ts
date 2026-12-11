@@ -16,6 +16,7 @@ import path from 'node:path';
 import pkg from '../package.json';
 import {sha256, TARGETS, verifyManifest, type Manifest, type Target} from '../src/update/manifest.js';
 import {RELEASE_KEYS} from '../src/update/release-key.js';
+import {buildApp} from './build.js';
 
 const root = path.resolve(import.meta.dir, '..');
 const keyFile = process.env['YENA_RELEASE_KEY'] ?? path.join(os.homedir(), '.config', 'yena-release', 'release-key.pem');
@@ -44,6 +45,7 @@ function loadKey() {
 
 async function build(): Promise<void> {
 	const key = loadKey();
+	if (Bun.spawnSync(['bun', path.join(root, 'scripts', 'modules.ts')], {stdout: 'inherit', stderr: 'inherit'}).exitCode !== 0) throw new Error('The modules built into the app are not at their locked commits');
 	const version = pkg.version;
 	const out = path.join(root, 'dist', 'release', version);
 	mkdirSync(out, {recursive: true});
@@ -51,8 +53,11 @@ async function build(): Promise<void> {
 	for (const t of TARGETS) {
 		const name = fileName(t);
 		const outfile = path.join(out, name);
-		const p = Bun.spawnSync(['bun', 'build', path.join(root, 'src', 'cli.ts'), '--compile', '--minify', `--target=${bunTarget(t)}`, '--outfile', outfile], {stdout: 'inherit', stderr: 'inherit'});
-		if (p.exitCode !== 0) throw new Error(`The ${t} build failed`);
+		try {
+			await buildApp({outfile, target: bunTarget(t)});
+		} catch (err) {
+			throw new Error(`The ${t} build failed: ${(err as Error).message}`);
+		}
 		const bytes = readFileSync(outfile);
 		files[t] = {name, sha256: sha256(bytes), size: bytes.length};
 	}

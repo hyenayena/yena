@@ -1,5 +1,5 @@
 import type {LinkSession, Message} from './link/session.js';
-import {readHidden, readLine} from './term/input.js';
+import {holdStdin, readHidden, readLine} from './term/input.js';
 import {renderBlocks, sanitize, type Style, type StyledBlock} from './term/render.js';
 import {copyToClipboard, editText} from './term/system.js';
 
@@ -9,8 +9,28 @@ const TERM_IN = 32 * 1024;
 const LOST_WAIT_MS = 3000;
 
 export type Done = {ok: boolean; message?: string; kind?: string; lost?: boolean};
-type Run = {resolve: (d: Done) => void; lostTimer?: ReturnType<typeof setTimeout>};
-type CatalogEntry = {name: string; aliases?: string[]; subs?: CatalogEntry[]; options?: {name: string; aliases?: string[]}[]};
+
+export type PromptSpec = {kind: 'text' | 'secret' | 'typed' | 'choice'; label: string; initial?: string; choices?: string[]; expect?: string};
+
+/**
+ * Where one run's output goes and how its questions are asked: the line console's terminal, or the Ink app's
+ * console and views. Every method gets text from the server; it is sanitized before it gets here.
+ */
+export type RunIo = {
+	print(text: string): void;
+	styled(blocks: StyledBlock[]): void;
+	note(text: string, tone: 'muted' | 'error' | 'ok' | 'warn'): void;
+	/** undefined: not answered (cancelled). */
+	ask(question: string): Promise<boolean | undefined>;
+	prompt(p: PromptSpec): Promise<string | undefined>;
+	edit(name: string, text: string): Promise<string | undefined>;
+	clipboard(text: string): boolean;
+	/** Gives the terminal to a program on the server while `session` runs (the Ink app steps aside). */
+	terminal(session: () => Promise<void>): Promise<void>;
+};
+
+type Run = {resolve: (d: Done) => void; io: RunIo; lostTimer?: ReturnType<typeof setTimeout>};
+export type CatalogEntry = {name: string; aliases?: string[]; subs?: CatalogEntry[]; options?: {name: string; aliases?: string[]}[]};
 
 /** Splits text so that each piece's JSON string is at most `max` bytes. */
 export function jsonPieces(text: string, max = PIECE_JSON): string[] {
@@ -31,41 +51,77 @@ export function jsonPieces(text: string, max = PIECE_JSON): string[] {
 	return out;
 }
 
-export type AppIo = {
-	write: (text: string) => void;
-	style: () => Style;
-};
+/** The line console's io: plain terminal output, readline questions, the editor in the foreground. */
+export function lineIo(write: (text: string) => void, style: () => Style): RunIo {
+	const lines = (l: string[]) => {
+		if (l.length > 0) write(`${l.join('\n')}\n`);
+	};
+	const note = (text: string, tone: 'muted' | 'error' | 'ok' | 'warn') => lines(renderBlocks([{kind: 'text', text, tone}], style()));
+	return {
+		print: text => lines(text.split('\n')),
+		styled: blocks => lines(renderBlocks(blocks, style())),
+		note,
+		async ask(question) {
+			const a = await readLine({prompt: `${question} [y/N] `});
+			return a === undefined ? undefined : /^\s*(y|yes|т|так)\s*$/i.test(a);
+		},
+		async prompt(p) {
+			if (p.kind === 'secret') {
+				const v = await readHidden(`${p.label} (hidden): `);
+				return v === '' ? undefined : v;
+			}
+			if (p.kind === 'choice') {
+				const choices = p.choices ?? [];
+				lines([p.label, ...choices.map((c, i) => `  ${i + 1}. ${c}`)]);
+				const a = (await readLine({prompt: 'Number or name (empty to cancel): '}))?.trim();
+				const picked = a === undefined || a === '' ? undefined : /^\d+$/.test(a) ? choices[Number(a) - 1] : choices.find(c => c === a);
+				if (a && !picked) note('Not one of the choices: cancelled', 'warn');
+				return picked;
+			}
+			const hint = p.kind === 'typed' && p.expect && !p.label.includes(p.expect) ? ` (type ${p.expect})` : '';
+			return readLine({prompt: `${p.label}${hint}: `, ...(p.initial !== undefined && {initial: p.initial})});
+		},
+		edit: (name, text) => editText(name, text),
+		clipboard: text => {
+			const ok = copyToClipboard(text);
+			note(ok ? 'Copied to the clipboard' : 'Could not reach the clipboard here', 'muted');
+			return ok;
+		},
+		terminal: session => session(),
+	};
+}
 
 /** What the ui does with the api's messages: output, questions, the terminal, the catalogue. */
 export class App {
 	readonly #s: LinkSession;
-	readonly #io: AppIo;
+	readonly #io: RunIo;
 	readonly #runs = new Map<string, Run>();
 	readonly #edits = new Map<string, string>();
 	#next = 0;
 	#questions: Promise<void> = Promise.resolve();
-	#term: {id: string; onData: (d: Buffer) => void; onResize: () => void} | undefined;
-	#termDone: (() => void) | undefined;
+	#term: {id: string; onData: (d: Buffer | string) => void; onResize: () => void; done: () => void; release: () => void} | undefined;
 	#catalog: CatalogEntry[] = [];
 	#catalogParts: CatalogEntry[] = [];
+	#catalogWaiters: ((c: CatalogEntry[]) => void)[] = [];
 	/** The chat channel's messages go here (the chat client, while one is made). */
 	onChat: ((m: Message) => void) | undefined;
 
-	constructor(session: LinkSession, io: AppIo) {
+	/** `io`: where output of runs this app did not start goes (and notes about the connection). */
+	constructor(session: LinkSession, io: RunIo) {
 		this.#s = session;
 		this.#io = io;
+	}
+
+	#ioOf(id: unknown): RunIo {
+		return (typeof id === 'string' && this.#runs.get(id)?.io) || this.#io;
 	}
 
 	get catalog(): CatalogEntry[] {
 		return this.#catalog;
 	}
 
-	#lines(lines: string[]): void {
-		if (lines.length > 0) this.#io.write(`${lines.join('\n')}\n`);
-	}
-
-	#note(text: string, tone: 'muted' | 'error' | 'ok' | 'warn' = 'muted'): void {
-		this.#lines(renderBlocks([{kind: 'text', text, tone}], this.#io.style()));
+	#note(text: string, tone: 'muted' | 'error' | 'ok' | 'warn' = 'muted', id?: unknown): void {
+		this.#ioOf(id).note(text, tone);
 	}
 
 	/** The secret scanner stopped a message: the run it belongs to ends as blocked (and the server is told). */
@@ -85,9 +141,9 @@ export class App {
 	}
 
 	/** Runs one console line on the server; resolves when it is done. */
-	run(line: string): {id: string; done: Promise<Done>} {
+	run(line: string, io: RunIo = this.#io): {id: string; done: Promise<Done>} {
 		const id = `r${++this.#next}`;
-		const done = new Promise<Done>(resolve => this.#runs.set(id, {resolve}));
+		const done = new Promise<Done>(resolve => this.#runs.set(id, {resolve, io}));
 		this.#s.send({t: 'run', id, line});
 		return {id, done};
 	}
@@ -96,9 +152,11 @@ export class App {
 		if (this.#runs.has(id)) this.#s.send({t: 'cancel', id});
 	}
 
-	requestCatalog(): void {
+	/** Asks for the command catalogue; resolves with it when its last part came. */
+	requestCatalog(): Promise<CatalogEntry[]> {
 		this.#catalogParts = [];
 		this.#s.send({t: 'catalog', id: 'c1'});
+		return new Promise(resolve => this.#catalogWaiters.push(resolve));
 	}
 
 	/** The api started a fresh session: a run that sends no `run.lost` soon ended (or never started) while away. */
@@ -120,9 +178,9 @@ export class App {
 	handle(m: Message): void {
 		switch (m.t) {
 			case 'print':
-				return this.#lines(sanitize(String(m.text ?? '')).split('\n'));
+				return this.#ioOf(m.id).print(sanitize(String(m.text ?? '')));
 			case 'styled':
-				return this.#lines(renderBlocks((m.blocks ?? []) as StyledBlock[], this.#io.style()));
+				return this.#ioOf(m.id).styled(Array.isArray(m.blocks) ? (m.blocks as StyledBlock[]) : []);
 			case 'done': {
 				const e = m.error as {message?: unknown; kind?: unknown} | undefined;
 				return this.#finish(String(m.id), e ? {ok: false, message: sanitize(String(e.message ?? 'failed')), ...(typeof e.kind === 'string' && {kind: e.kind})} : {ok: true});
@@ -131,16 +189,27 @@ export class App {
 				const r = this.#runs.get(String(m.id));
 				if (r?.lostTimer) clearTimeout(r.lostTimer);
 				if (r) r.lostTimer = undefined;
-				return this.#note('(the connection was reset: this command goes on, its output from here)');
+				return this.#note('(the connection was reset: this command goes on, its output from here)', 'muted', m.id);
 			}
 			case 'clipboard':
-				return this.#note(copyToClipboard(String(m.text ?? '')) ? 'Copied to the clipboard' : 'Could not reach the clipboard here', 'muted');
+				this.#ioOf(m.id).clipboard(String(m.text ?? ''));
+				return;
 			case 'ask':
 			case 'prompt':
 			case 'edit':
 				return this.#question(m);
-			case 'term':
-				return this.#openTerm(String(m.id));
+			case 'term': {
+				const id = String(m.id);
+				// The run that asked for it (yenapi names it) gets the terminal: its view steps aside.
+				this.#ioOf(m.run)
+					.terminal(() => new Promise<void>(done => this.#openTerm(id, done)))
+					.catch((err: Error) => {
+						this.#closeTerm(id);
+						this.#s.send({t: 'term.close', id});
+						this.#note(`The terminal could not open here: ${err.message}`, 'error', m.run);
+					});
+				return;
+			}
 			case 'term.out':
 				if (this.#term?.id === m.id) process.stdout.write(Buffer.from(String(m.b64 ?? ''), 'base64'));
 				return;
@@ -151,7 +220,10 @@ export class App {
 				return;
 			case 'catalog.list':
 				this.#catalogParts.push(...((m.commands ?? []) as CatalogEntry[]));
-				if (m.more !== true) this.#catalog = this.#catalogParts;
+				if (m.more !== true) {
+					this.#catalog = this.#catalogParts;
+					for (const w of this.#catalogWaiters.splice(0)) w(this.#catalog);
+				}
 				return;
 			case 'chat':
 			case 'chat.closed':
@@ -180,41 +252,45 @@ export class App {
 	}
 
 	async #ask(id: string, q: string, question: string): Promise<void> {
-		const a = await readLine({prompt: `${sanitize(question)} [y/N] `});
-		this.#s.send({t: 'answer', id, q, yes: /^\s*(y|yes|т|так)\s*$/i.test(a ?? '')});
+		const yes = await this.#ioOf(id).ask(sanitize(question));
+		this.#s.send({t: 'answer', id, q, yes: yes === true});
 	}
 
 	async #prompt(id: string, q: string, m: Message): Promise<void> {
-		const label = sanitize(String(m.label ?? ''));
 		const kind = String(m.kind);
+		if (kind !== 'text' && kind !== 'secret' && kind !== 'typed' && kind !== 'choice') {
+			this.#s.send({t: 'reply', id, q, cancel: true});
+			return;
+		}
+		const spec: PromptSpec = {
+			kind,
+			label: sanitize(String(m.label ?? '')),
+			...(typeof m.initial === 'string' && {initial: sanitize(m.initial)}),
+			...(Array.isArray(m.choices) && {choices: m.choices.map(c => sanitize(String(c)))}),
+			...(typeof m.expect === 'string' && {expect: sanitize(m.expect)}),
+		};
+		let v: string | undefined;
+		try {
+			v = await this.#ioOf(id).prompt(spec);
+		} catch (err) {
+			this.#note(`The question could not be shown: ${(err as Error).message}`, 'error', id);
+		}
 		if (kind === 'secret') {
-			const v = await readHidden(`${label} (hidden): `);
 			// Never numbered, never kept: lost if the connection drops on the way (the api then ends the run).
 			if (v === undefined || v === '') this.#s.send({t: 'reply', id, q, cancel: true});
-			else if (!this.#s.send({t: 'reply', id, q, value: v}, {nb: true})) this.#note('Not connected: the secret was not sent; run the command again', 'warn');
+			else if (!this.#s.send({t: 'reply', id, q, value: v}, {nb: true})) this.#note('Not connected: the secret was not sent; run the command again', 'warn', id);
 			return;
 		}
-		if (kind === 'choice') {
-			const choices = ((m.choices ?? []) as string[]).map(c => String(c));
-			this.#lines([label, ...choices.map((c, i) => `  ${i + 1}. ${sanitize(c)}`)]);
-			const a = (await readLine({prompt: 'Number or name (empty to cancel): '}))?.trim();
-			const picked = a === undefined || a === '' ? undefined : /^\d+$/.test(a) ? choices[Number(a) - 1] : choices.find(c => c === a);
-			if (a && !picked) this.#note('Not one of the choices: cancelled', 'warn');
-			this.#s.send(picked === undefined ? {t: 'reply', id, q, cancel: true} : {t: 'reply', id, q, value: picked});
-			return;
-		}
-		const expect = sanitize(String(m.expect ?? ''));
-		const hint = kind === 'typed' && !label.includes(expect) ? ` (type ${expect})` : '';
-		const v = await readLine({prompt: `${label}${hint}: `, ...(typeof m.initial === 'string' && {initial: sanitize(m.initial)})});
+		if (kind === 'choice' && v !== undefined && !(spec.choices ?? []).includes(v)) v = undefined;
 		this.#s.send(v === undefined ? {t: 'reply', id, q, cancel: true} : {t: 'reply', id, q, value: v});
 	}
 
 	async #edit(id: string, q: string, name: string, text: string): Promise<void> {
 		let edited: string | undefined;
 		try {
-			edited = await editText(name.replace(/[^A-Za-z0-9._-]/g, '_') || 'file.txt', text);
+			edited = await this.#ioOf(id).edit(name.replace(/[^A-Za-z0-9._-]/g, '_') || 'file.txt', text);
 		} catch (err) {
-			this.#note(`The editor could not start: ${(err as Error).message}`, 'error');
+			this.#note(`The editor could not start: ${(err as Error).message}`, 'error', id);
 		}
 		if (edited === undefined) {
 			this.#s.send({t: 'edited', id, q, cancel: true});
@@ -229,14 +305,18 @@ export class App {
 		this.#s.send({t: 'term.size', id: this.#term.id, cols: Math.max(1, Math.min(1000, process.stdout.columns ?? 80)), rows: Math.max(1, Math.min(1000, process.stdout.rows ?? 24))});
 	}
 
-	#openTerm(id: string): void {
+	#openTerm(id: string, done: () => void): void {
 		if (this.#term) this.#closeTerm(this.#term.id);
 		const stdin = process.stdin;
-		const onData = (d: Buffer) => {
+		// The Ink app sets stdin to strings; the plain console leaves it bytes.
+		const onData = (chunk: Buffer | string) => {
+			const d = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
 			for (let i = 0; i < d.length; i += TERM_IN) this.#s.send({t: 'term.in', id, b64: d.subarray(i, i + TERM_IN).toString('base64')}, {nb: true});
 		};
 		const onResize = () => this.#sendSize();
-		this.#term = {id, onData, onResize};
+		// Whoever else reads stdin (the Ink app's input proxy) steps aside until the program ends: every key is the program's.
+		const release = holdStdin();
+		this.#term = {id, onData, onResize, done, release};
 		if (stdin.isTTY) stdin.setRawMode(true);
 		stdin.on('data', onData);
 		stdin.resume();
@@ -252,7 +332,8 @@ export class App {
 		process.stdout.off('resize', t.onResize);
 		if (process.stdin.isTTY) process.stdin.setRawMode(false);
 		process.stdin.pause();
-		this.#termDone?.();
+		t.release();
+		t.done();
 	}
 
 	get inTerminal(): boolean {

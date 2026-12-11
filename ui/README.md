@@ -10,8 +10,11 @@ The ui of a [yenapi](https://github.com/hyenayena/yenapi) server: one binary (Bu
 Then on the server `./yenapi pair`, and here `yena connect <code>`. The app checks for a new version once a day and installs it for the next start (`yena update` does it now); it takes only a release whose manifest is signed with the release key built into it.
 
 ## Develop
-- `bun install`, `bun test`, `bun run typecheck`
+- `bun install`, then `bun run modules`: core (the Ink app the console is) is built into the app from its repository at the commit `modules.lock.json` names, checked out in `.modules/core` (not committed). `YENA_MODULES_FROM=<folder>` clones from a local checkout (`<folder>/core`) instead; a `.modules/core` that is a link to a working checkout is left as it is.
+- `bun test`, `bun run typecheck`, `bun run build` (one binary in `dist/yena`).
 - `bun src/cli.ts …` runs it from the source (it never updates itself then).
+- On a terminal `yena` is core's Ink console, the monolith's; its commands come from the server's catalogue and run there. `YENA_UI_LINE=1` (or no terminal) gives the plain line console instead.
+- `src/api.ts` is a copy of yenapi's `src/api.ts` (types only, which core imports): `YENAPI_DIR=<yenapi checkout> bun test` checks they are the same.
 - Tests and second copies: `YENA_UI_DIR=<folder>` keeps the app's files there, `YENA_UI_KEYSTORE=file` keeps the device key in a passphrase-locked file instead of the platform's store.
 
 ## Release

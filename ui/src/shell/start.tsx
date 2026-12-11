@@ -1,0 +1,68 @@
+import React from 'react';
+import {render} from 'ink';
+import {mkdirSync} from 'node:fs';
+import path from 'node:path';
+import type {Command, CommandContext} from '../api.js';
+import {ctxIo} from './io.js';
+import {doneError, remoteCommands} from './remote.js';
+import {createBus, createLogger} from './host.js';
+import type {App} from '../app.js';
+import type {LinkSession} from '../link/session.js';
+import App_ from '../../.modules/core/src/app.js';
+import {createRegistry} from '../../.modules/core/src/commands.js';
+import {NOTICE_TOPIC} from '../../.modules/core/src/app.js';
+import {APP_TITLE, setTerminalTitle} from '../../.modules/core/src/view/title.js';
+import {loadPrefs} from '../../.modules/core/src/view/prefs.js';
+import {createInputProxy} from '../../.modules/core/src/mouse/input.js';
+import {createMouseTerminal} from '../../.modules/core/src/mouse/terminal.js';
+import {frameMetrics, startFrameMetrics} from '../../.modules/core/src/kit/frame-metrics.js';
+
+export type ShellDeps = {
+	session: LinkSession;
+	app: App;
+	dir: string;
+	/** The app's own console commands (status, update, chat until its view comes). */
+	local: Command[];
+	/** Called once the shell can show notices: hands back the function that shows one. */
+	ready?: (notice: (text: string, detail?: string) => void) => void;
+};
+
+/**
+ * The Yena console as the monolith had it: core's Ink app, its commands from the server's catalogue,
+ * each run over the link and drawn in the app (questions in the panel, the editor and terminal programs
+ * in the foreground). Resolves when the user leaves.
+ */
+export async function runShell(d: ShellDeps): Promise<void> {
+	const dataDir = path.join(d.dir, 'data', 'core');
+	mkdirSync(dataDir, {recursive: true, mode: 0o700});
+	const log = createLogger(path.join(d.dir, 'yena.log'));
+	const events = createBus();
+	startFrameMetrics({log});
+	setTerminalTitle(process.stdout, APP_TITLE);
+	loadPrefs(dataDir);
+
+	const run = async (line: string, ctx: CommandContext): Promise<void> => {
+		const r = d.app.run(line, ctxIo(ctx));
+		const done = await r.done;
+		await d.app.settled();
+		if (!done.ok) throw doneError(done);
+	};
+	const catalog = await d.app.requestCatalog();
+	const registry = createRegistry([...d.local, ...remoteCommands(catalog, run)], log, {events});
+
+	const proxy = process.stdin.isTTY ? createInputProxy(process.stdin) : undefined;
+	const mouse = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
+	const instance = render(<App_ registry={registry} log={log} mouse={mouse} input={proxy} alerts={[]} events={events} />, {
+		...(proxy ? {stdin: proxy.stream as unknown as NodeJS.ReadStream} : {}),
+		exitOnCtrlC: false,
+		onRender: ({renderTime}: {renderTime: number}) => frameMetrics().render(renderTime),
+		alternateScreen: true,
+		incrementalRendering: true,
+	});
+	d.ready?.((text, detail) => events.emit(NOTICE_TOPIC, {text, ...(detail && {detail})}));
+	try {
+		await instance.waitUntilExit();
+	} finally {
+		mouse?.shutdown();
+	}
+}

@@ -8,10 +8,16 @@
 		"start": "bun src/cli.ts",
 		"test": "bun test",
 		"typecheck": "tsc -p .",
-		"build": "bun build src/cli.ts --compile --minify --outfile dist/yena"
+		"modules": "bun scripts/modules.ts",
+		"build": "bun scripts/modules.ts && bun scripts/build.ts --outfile=dist/yena"
 	},
 	"devDependencies": {
+		"@types/react": "^19.3.0",
 		"bun-types": "^1.4.5",
 		"typescript": "^7.0.2"
+	},
+	"dependencies": {
+		"ink": "^8.0.0",
+		"react": "^19.3.1"
 	}
 }

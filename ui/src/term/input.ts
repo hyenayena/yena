@@ -94,3 +94,18 @@ export function readHidden(prompt: string): Promise<string | undefined> {
 		stdin.on('data', onData);
 	});
 }
+
+/**
+ * Takes stdin from whoever else reads it (the Ink app's input proxy keeps a `readable` listener even while the
+ * app is suspended), so a program or prompt in the foreground gets every key; the returned function gives it back.
+ */
+export function holdStdin(): () => void {
+	const held = process.stdin.listeners('readable') as ((...a: unknown[]) => void)[];
+	for (const l of held) process.stdin.removeListener('readable', l);
+	let done = false;
+	return () => {
+		if (done) return;
+		done = true;
+		for (const l of held) process.stdin.on('readable', l);
+	};
+}
