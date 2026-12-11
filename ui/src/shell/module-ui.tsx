@@ -135,25 +135,7 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		return ui;
 	};
 
-	const call = (module: string, op: string, arg?: unknown): Promise<unknown> =>
-		new Promise((resolve, reject) => {
-			const stop = app.request({t: 'call', module, op, ...(arg !== undefined && {arg})}, m => {
-				if (m.t === 'call.result') {
-					if (m.ok === true) resolve(m.value);
-					else reject(new Error(String(m.error ?? 'the call failed')));
-					return true;
-				}
-				if (m.t === 'error') {
-					reject(new Error(String(m.message ?? 'the call failed')));
-					return true;
-				}
-				return false;
-			});
-			setTimeout(() => {
-				stop();
-				reject(new Error(`"${op}" did not answer in 5 minutes`));
-			}, CALL_MS).unref();
-		});
+	const call = (module: string, op: string, arg?: unknown) => callModule(app, module, op, arg);
 
 	/** Shows a module's view the server asked for (`view` of kind `module`) until the view closes. */
 	return async (data: Record<string, unknown>, ctx: CommandContext): Promise<void> => {
@@ -167,3 +149,24 @@ export function createModuleUi(app: App, dir: string, log: Logger) {
 		await ctx.mount(control => make(viewProps(control)), {target: 'panel'});
 	};
 }
+
+/** Asks a module on the server (`call`): its answer, or the error it gave. */
+export const callModule = (app: App, module: string, op: string, arg?: unknown): Promise<unknown> =>
+	new Promise((resolve, reject) => {
+		const stop = app.request({t: 'call', module, op, ...(arg !== undefined && {arg})}, m => {
+			if (m.t === 'call.result') {
+				if (m.ok === true) resolve(m.value);
+				else reject(new Error(String(m.error ?? 'the call failed')));
+				return true;
+			}
+			if (m.t === 'error') {
+				reject(new Error(String(m.message ?? 'the call failed')));
+				return true;
+			}
+			return false;
+		});
+		setTimeout(() => {
+			stop();
+			reject(new Error(`"${op}" did not answer in 5 minutes`));
+		}, CALL_MS).unref();
+	});

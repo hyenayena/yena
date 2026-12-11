@@ -4,7 +4,8 @@ import {mkdirSync} from 'node:fs';
 import path from 'node:path';
 import type {Command, CommandContext} from '../api.js';
 import {ctxIo} from './io.js';
-import {createModuleUi} from './module-ui.js';
+import {callModule, createModuleUi} from './module-ui.js';
+import {withRemoteSettings} from './settings.js';
 import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
 import {createChatView} from './chat-view.js';
@@ -59,6 +60,9 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
 	const registry = createRegistry([...d.local, ...remote], log, {events, reload: () => void (reload = true)});
+	// core's settings show the server's tabs beside the app's Appearance.
+	const at = registry.commands.findIndex(c => c.name === 'settings');
+	if (at >= 0) registry.commands[at] = withRemoteSettings(registry.commands[at]!, (op, arg) => callModule(d.app, 'core', op, arg), log.child('settings'));
 	/** Puts the server's current commands in place of the old ones in core's list (core builds its catalogue from it). */
 	async function refresh(): Promise<void> {
 		const next = fromServer(await d.app.requestCatalog());
