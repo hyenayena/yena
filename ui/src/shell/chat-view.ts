@@ -8,6 +8,7 @@ import {openOverStream, type HostStream, type RemoteChat} from '../../.modules/c
 import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/provider.js';
 import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
+import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -29,7 +30,25 @@ export function detailLines(v: unknown): DetailLine[] {
  * The chat's full view (chat's own ChatView, as the monolith's window showed it) for the chat open in the server:
  * chat's host client over the link's chat tunnel, and a provider whose every answer comes from the server.
  */
-export function createChatView(session: LinkSession, app: App, log: Logger): (req: FlowRequest, ctx: CommandContext, providerId?: string) => Promise<void> {
+/**
+ * What the server's chat command asks the app to show (`view` of kind `chat`): checked as the chat host checks an
+ * `open`, with the first message and the notice the view itself shows.
+ */
+export function chatViewRequest(data: Record<string, unknown>): {provider: string; req: FlowRequest} {
+	const frame = readClientFrame({t: 'open', provider: data['provider'], req: data['req']});
+	if (frame?.t !== 'open') throw new Error('The chat to show is not valid');
+	const text = (key: string, max: number): string | undefined => {
+		const v = data[key];
+		if (v === undefined) return undefined;
+		if (typeof v !== 'string' || v.length > max) throw new Error('The chat to show is not valid');
+		return v;
+	};
+	const send = text('send', 64 * 1024);
+	const notice = text('notice', 2000);
+	return {provider: frame.provider, req: {...frame.req, ...(send !== undefined && {send}), ...(notice !== undefined && {notice})}};
+}
+
+export function createChatView(session: LinkSession, app: App, log: Logger): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
 	resetHighlighterForTests(highlightImporter);
 	let chat: RemoteChat | undefined;
 	let ready: (c: RemoteChat) => void = () => {};
@@ -84,8 +103,14 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (re
 		ask: () => notHere('ask'),
 		validModel: () => true,
 	};
-	return (req, ctx, id = '') => {
-		providerId = id;
+	return async (data, ctx) => {
+		let req: FlowRequest;
+		try {
+			({provider: providerId, req} = chatViewRequest(data));
+		} catch (err) {
+			log.warn('chat view refused', {error: (err as Error).message});
+			throw err;
+		}
 		return runChatView(provider, req, ctx, {
 			log,
 			remote: {

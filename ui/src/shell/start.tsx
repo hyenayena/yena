@@ -19,48 +19,11 @@ import {createInputProxy} from '../../.modules/core/src/mouse/input.js';
 import {createMouseTerminal} from '../../.modules/core/src/mouse/terminal.js';
 import {frameMetrics, startFrameMetrics} from '../../.modules/core/src/kit/frame-metrics.js';
 
-const NEW_USAGE = 'Usage: chat new [--provider <id>] [model]';
-
-/** What `chat`, `chat new …` and `chat continue` open (as the monolith's chat command did); undefined: a line for the server. */
-export function chatOpen(args: readonly string[]): {req: FlowRequest; provider: string} | undefined {
-	if (args.length === 0) return {req: {origin: 'user', fresh: true, attach: true}, provider: ''};
-	if (args[0] === 'continue') {
-		if (args.length > 1) throw new Error('Usage: chat continue');
-		return {req: {origin: 'user', fresh: false, attach: true}, provider: ''};
-	}
-	if (args[0] !== 'new') return undefined;
-	let provider = '';
-	const rest: string[] = [];
-	for (let i = 1; i < args.length; i++) {
-		const a = args[i]!;
-		if (a === '--provider') provider = args[++i] ?? '';
-		else if (a.startsWith('--provider=')) provider = a.slice('--provider='.length);
-		else rest.push(a);
-	}
-	if (rest.length > 1 || (provider !== '' && !/^[a-z][a-z0-9-]{0,31}$/.test(provider)) || args.at(-1) === '--provider') throw new Error(NEW_USAGE);
-	return {req: {origin: 'user', fresh: true, attach: false, ...(rest[0] !== undefined && {model: rest[0]})}, provider};
-}
-
-/** The server's `chat`, with its view here: `chat`, `chat new …` and `chat continue` open it; the other subcommands run on the server. */
-export function withChatView(commands: Command[], view: (req: FlowRequest, ctx: CommandContext, provider: string) => Promise<void>): Command[] {
-	return commands.map(c => {
-		if (c.name !== 'chat') return c;
-		const serverRun = c.run;
-		return {
-			...c,
-			run: (args, ctx) => {
-				const open = chatOpen(args);
-				return open ? view(open.req, ctx, open.provider) : serverRun(args, ctx);
-			},
-		};
-	});
-}
-
 export type ShellDeps = {
 	session: LinkSession;
 	app: App;
 	dir: string;
-	/** The app's own console commands (status, update, chat until its view comes). */
+	/** The app's own console commands (status, update). */
 	local: Command[];
 	/** Called once the shell can show notices: hands back the function that shows one. */
 	ready?: (notice: (text: string, detail?: string) => void) => void;
@@ -82,7 +45,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 
 	let remote: Command[] = [];
 	const run = async (line: string, ctx: CommandContext): Promise<void> => {
-		const r = d.app.run(line, ctxIo(ctx));
+		const r = d.app.run(line, ctxIo(ctx, (kind, data) => (kind === 'chat' ? chatView(data, ctx) : Promise.reject(new Error(`This app has no "${kind}" view; update it`)))));
 		const done = await r.done;
 		await d.app.settled();
 		// A module installed, updated or removed changes the server's commands: core reads the list again after this run.
@@ -91,7 +54,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	};
 	let reload = false;
 	const chatView = createChatView(d.session, d.app, log.child('chat'));
-	const fromServer = (catalog: unknown[]) => withChatView(remoteCommands(catalog, run), chatView);
+	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
 	const registry = createRegistry([...d.local, ...remote], log, {events, reload: () => void (reload = true)});
 	/** Puts the server's current commands in place of the old ones in core's list (core builds its catalogue from it). */

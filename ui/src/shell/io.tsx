@@ -64,7 +64,8 @@ export function promptView(p: PromptSpec): View {
 }
 
 /** One run's io in the Ink app: its console section, the panel for questions, the terminal handed over by suspend. */
-export function ctxIo(ctx: CommandContext): RunIo {
+/** `view`: shows one of the app's views for the run (the server asks with `view`). */
+export function ctxIo(ctx: CommandContext, view?: RunIo['view']): RunIo {
 	const styled = (blocks: StyledBlock[]) => (ctx.printStyled ? ctx.printStyled(blocks as unknown as CoreBlock[]) : ctx.print(blocks.map(b => ('text' in b ? String(b.text) : '')).join('\n')));
 	return {
 		print: text => ctx.print(text),
@@ -91,5 +92,6 @@ export function ctxIo(ctx: CommandContext): RunIo {
 		edit: (name, text) => (ctx.suspend ? ctx.suspend(() => editText(name, text)) : editText(name, text)),
 		clipboard: text => (ctx.copyToClipboard ? ctx.copyToClipboard(text) : copyToClipboard(text)),
 		terminal: session => (ctx.suspend ? ctx.suspend(session) : session()),
+		...(view && {view}),
 	};
 }

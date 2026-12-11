@@ -1,22 +1,50 @@
 import {expect, test} from 'bun:test';
 import type {LinkSession} from '../src/link/session.js';
 import {LinkChatStream} from '../src/shell/chat-stream.js';
-import {detailLines} from '../src/shell/chat-view.js';
-import {chatOpen} from '../src/shell/start.js';
+import {App, type RunIo} from '../src/app.js';
+import {chatViewRequest, detailLines} from '../src/shell/chat-view.js';
 
-test('chat, chat new and chat continue open the view as the monolith did; the rest go to the server', () => {
-	expect(chatOpen([])).toEqual({req: {origin: 'user', fresh: true, attach: true}, provider: ''});
-	expect(chatOpen(['continue'])).toEqual({req: {origin: 'user', fresh: false, attach: true}, provider: ''});
-	expect(chatOpen(['new'])).toEqual({req: {origin: 'user', fresh: true, attach: false}, provider: ''});
-	expect(chatOpen(['new', '--provider', 'grok', 'grok-4'])).toEqual({req: {origin: 'user', fresh: true, attach: false, model: 'grok-4'}, provider: 'grok'});
-	expect(chatOpen(['new', '--provider=echo'])).toMatchObject({provider: 'echo'});
-	expect(() => chatOpen(['new', 'a', 'b'])).toThrow(/Usage: chat new/);
-	expect(() => chatOpen(['new', '--provider', 'Bad Id'])).toThrow(/Usage: chat new/);
-	expect(() => chatOpen(['new', '--provider'])).toThrow(/Usage: chat new/);
-	expect(() => chatOpen(['continue', 'x'])).toThrow(/Usage: chat continue/);
-	expect(chatOpen(['resume'])).toBeUndefined();
-	expect(chatOpen(['copy', '2'])).toBeUndefined();
+test('the chat the server asks to show is checked as the chat host checks an open', () => {
+	expect(chatViewRequest({provider: 'claude', req: {origin: 'user', fresh: false, resume: 'abc', fork: true, extra: 1}, send: 'hi'})).toEqual({
+		provider: 'claude',
+		req: {origin: 'user', fresh: false, resume: 'abc', fork: true, send: 'hi'},
+	});
+	expect(chatViewRequest({provider: '', req: {origin: 'user', fresh: true, attach: true}}).provider).toBe('');
+	expect(() => chatViewRequest({provider: 'x', req: {origin: 'nobody', fresh: true}})).toThrow();
+	expect(() => chatViewRequest({provider: 7, req: {origin: 'user', fresh: true}})).toThrow();
+	expect(() => chatViewRequest({provider: 'x', req: {origin: 'user', fresh: true}, notice: 5})).toThrow(/not valid/);
 });
+
+test('a view the server asks for: its pieces joined, shown once, and the server told when the user left it', async () => {
+	const sent: {t: string; error?: string}[] = [];
+	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, quietIo());
+	const shown: unknown[] = [];
+	let leave!: () => void;
+	app.run('chat', {...quietIo(), view: async (kind, data) => {
+		shown.push([kind, data]);
+		await new Promise<void>(r => (leave = r));
+	}});
+	const json = JSON.stringify({provider: 'echo', req: {origin: 'user', fresh: true}});
+	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json.slice(0, 10), more: true});
+	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json.slice(10)});
+	app.handle({t: 'view', id: 'r1', q: 'q1', kind: 'chat', data: json});
+	await Bun.sleep(5);
+	expect(shown).toEqual([['chat', {provider: 'echo', req: {origin: 'user', fresh: true}}]]);
+	expect(sent.some(m => m.t === 'viewed')).toBe(false);
+	leave();
+	await Bun.sleep(5);
+	expect(sent.filter(m => m.t === 'viewed')).toEqual([{t: 'viewed', id: 'r1', q: 'q1'}] as never);
+
+	app.run('plain', quietIo());
+	app.handle({t: 'view', id: 'r2', q: 'q1', kind: 'chat', data: '{}'});
+	app.handle({t: 'view', id: 'r2', q: 'q2', kind: 'chat', data: 'not json'});
+	await Bun.sleep(5);
+	expect(sent.filter(m => m.t === 'viewed').slice(1).map(m => m.error)).toEqual(['This console shows no views; run yena in a terminal', "The view's data is not JSON"]);
+});
+
+function quietIo(): RunIo {
+	return {print: () => {}, styled: () => {}, note: () => {}, ask: async () => true, prompt: async () => undefined, edit: async () => undefined, clipboard: () => true, terminal: s => s()};
+}
 
 test('the transcript from the server keeps only the shapes the view draws', () => {
 	expect(

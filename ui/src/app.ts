@@ -27,7 +27,12 @@ export type RunIo = {
 	clipboard(text: string): boolean;
 	/** Gives the terminal to a program on the server while `session` runs (the Ink app steps aside). */
 	terminal(session: () => Promise<void>): Promise<void>;
+	/** Shows one of the app's views for the run (`chat`: chat's view) until the user leaves it; unset where there are none. */
+	view?(kind: string, data: Record<string, unknown>): Promise<void>;
 };
+
+// A view's data (JSON text), as yenapi bounds it: 1 MiB.
+const VIEW_CHARS = 1024 * 1024;
 
 type Run = {resolve: (d: Done) => void; io: RunIo; lostTimer?: ReturnType<typeof setTimeout>};
 export type CatalogEntry = {name: string; aliases?: string[]; subs?: CatalogEntry[]; options?: {name: string; aliases?: string[]}[]};
@@ -97,6 +102,8 @@ export class App {
 	readonly #io: RunIo;
 	readonly #runs = new Map<string, Run>();
 	readonly #edits = new Map<string, string>();
+	readonly #views = new Map<string, string>();
+	readonly #viewing = new Set<string>();
 	#next = 0;
 	#questions: Promise<void> = Promise.resolve();
 	#term: {id: string; onData: (d: Buffer | string) => void; onResize: () => void; done: () => void; release: () => void} | undefined;
@@ -211,6 +218,8 @@ export class App {
 			case 'prompt':
 			case 'edit':
 				return this.#question(m);
+			case 'view':
+				return this.#view(m);
 			case 'term': {
 				const id = String(m.id);
 				// The run that asked for it (yenapi names it) gets the terminal: its view steps aside.
@@ -262,6 +271,40 @@ export class App {
 			return;
 		}
 		this.#questions = this.#questions.then(() => (m.t === 'ask' ? this.#ask(id, q, String(m.question ?? '')) : this.#prompt(id, q, m)));
+	}
+
+	/** A view the server asks for (its data in pieces); asked again after a fresh session, it is not shown twice. */
+	#view(m: Message): void {
+		const id = String(m.id);
+		const q = String(m.q);
+		const key = `${id}/${q}`;
+		const text = (this.#views.get(key) ?? '') + String(m.data ?? '');
+		if (text.length > VIEW_CHARS) {
+			this.#views.delete(key);
+			this.#s.send({t: 'viewed', id, q, error: 'The view\'s data is too large'});
+			return;
+		}
+		if (m.more === true) {
+			this.#views.set(key, text);
+			return;
+		}
+		this.#views.delete(key);
+		if (this.#viewing.has(key)) return;
+		const io = this.#ioOf(id);
+		const fail = (error: string): void => void this.#s.send({t: 'viewed', id, q, error: error.slice(0, 2000)});
+		let data: unknown;
+		try {
+			data = JSON.parse(text);
+		} catch {
+			return fail('The view\'s data is not JSON');
+		}
+		if (!io.view) return fail('This console shows no views; run yena in a terminal');
+		if (typeof data !== 'object' || data === null || Array.isArray(data)) return fail('The view\'s data is not an object');
+		this.#viewing.add(key);
+		io.view(String(m.kind), data as Record<string, unknown>).then(
+			() => this.#s.send({t: 'viewed', id, q}),
+			(err: Error) => fail(err.message),
+		).finally(() => this.#viewing.delete(key));
 	}
 
 	async #ask(id: string, q: string, question: string): Promise<void> {
