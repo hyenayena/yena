@@ -4,6 +4,7 @@ import {mkdirSync} from 'node:fs';
 import path from 'node:path';
 import type {Command, CommandContext} from '../api.js';
 import {ctxIo} from './io.js';
+import {createModuleUi} from './module-ui.js';
 import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
 import {createChatView} from './chat-view.js';
@@ -45,7 +46,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 
 	let remote: Command[] = [];
 	const run = async (line: string, ctx: CommandContext): Promise<void> => {
-		const r = d.app.run(line, ctxIo(ctx, (kind, data) => (kind === 'chat' ? chatView(data, ctx) : Promise.reject(new Error(`This app has no "${kind}" view; update it`)))));
+		const r = d.app.run(line, ctxIo(ctx, (kind, data) => (kind === 'chat' ? chatView(data, ctx) : kind === 'module' ? moduleView(data, ctx) : Promise.reject(new Error(`This app has no "${kind}" view; update it`)))));
 		const done = await r.done;
 		await d.app.settled();
 		// A module installed, updated or removed changes the server's commands: core reads the list again after this run.
@@ -54,6 +55,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	};
 	let reload = false;
 	const chatView = createChatView(d.session, d.app, log.child('chat'));
+	const moduleView = createModuleUi(d.app, d.dir, log.child('modules'));
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
 	const registry = createRegistry([...d.local, ...remote], log, {events, reload: () => void (reload = true)});

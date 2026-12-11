@@ -1,0 +1,169 @@
+import {createHash} from 'node:crypto';
+import {mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import * as React from 'react';
+import * as jsxRuntime from 'react/jsx-runtime';
+import * as Ink from 'ink';
+import type {CommandContext, Logger, UiModule, UiViewProps} from '../api.js';
+import type {App} from '../app.js';
+import type {Message} from '../link/session.js';
+import * as kit from '../../.modules/core/src/kit/ui.js';
+
+const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+const VIEW = /^[A-Za-z][A-Za-z0-9._-]{0,63}$/;
+const HASH = /^[0-9a-f]{64}$/;
+const BUNDLE_BYTES = 8 * 1024 * 1024;
+const CALL_MS = 5 * 60_000;
+// What a module's bundle may `require`: the app's own copies, so its views draw in the app's tree.
+const SHARED: Record<string, unknown> = {
+	react: React,
+	'react/jsx-runtime': jsxRuntime,
+	'react/jsx-dev-runtime': jsxRuntime,
+	ink: Ink,
+	'yena:kit': kit,
+};
+
+export type ModuleEntry = {name: string; version: string; ui?: {sha256: string; size: number}; uiError?: string};
+
+const sha256 = (b: Buffer | string): string => createHash('sha256').update(b).digest('hex');
+
+/** Runs a module's bundle (CommonJS) with the app's react, ink and kit; its default export is the module's views. */
+export function loadBundle(code: string, name: string): UiModule {
+	const module = {exports: {} as Record<string, unknown>};
+	const require = (spec: string): unknown => {
+		if (Object.hasOwn(SHARED, spec)) return SHARED[spec];
+		throw new Error(`module "${name}"'s views need "${spec}", which the app does not give`);
+	};
+	new Function('require', 'module', 'exports', code)(require, module, module.exports);
+	const out = (module.exports['default'] ?? module.exports) as Partial<UiModule> | undefined;
+	if (!out || typeof out.views !== 'object' || out.views === null) throw new Error(`module "${name}"'s ui file exports no views`);
+	return out as UiModule;
+}
+
+/**
+ * The modules' views in the app: the list (with each bundle's hash) from the server, bundles kept on disk by their hash
+ * (so a change on the server, versioned or not, is fetched again once), checked before they run, and their calls.
+ */
+export function createModuleUi(app: App, dir: string, log: Logger) {
+	const cache = path.join(dir, 'bundles');
+	const loaded = new Map<string, UiModule>();
+
+	const list = (): Promise<Map<string, ModuleEntry>> =>
+		new Promise((resolve, reject) => {
+			app.request({t: 'modules'}, m => {
+				if (m.t === 'error') reject(new Error(String(m.message ?? 'the server did not list its modules')));
+				else resolve(new Map(((m.modules ?? []) as ModuleEntry[]).filter(e => typeof e?.name === 'string').map(e => [e.name, e])));
+				return true;
+			});
+		});
+
+	const fetch = (name: string, hash: string): Promise<Buffer> =>
+		new Promise((resolve, reject) => {
+			const pieces: Buffer[] = [];
+			let size = 0;
+			let next = 0;
+			const stop = app.request({t: 'bundle', name, sha256: hash}, (m: Message) => {
+				if (m.t === 'error') {
+					reject(new Error(String(m.message ?? 'the bundle did not come')));
+					return true;
+				}
+				if (m.t === 'data') {
+					if (m.n !== next++) {
+						reject(new Error('the bundle came out of order'));
+						return true;
+					}
+					const piece = Buffer.from(String(m.b64 ?? ''), 'base64');
+					size += piece.length;
+					if (size > BUNDLE_BYTES) {
+						reject(new Error('the bundle is too large'));
+						return true;
+					}
+					pieces.push(piece);
+					return false;
+				}
+				if (m.t === 'bundle.done') {
+					resolve(Buffer.concat(pieces));
+					return true;
+				}
+				return false;
+			});
+			setTimeout(() => {
+				stop();
+				reject(new Error('the bundle did not come in a minute'));
+			}, 60_000).unref();
+		});
+
+	/** The bundle with this hash: from disk when it is there and whole, else from the server (then kept). */
+	const codeOf = async (name: string, hash: string): Promise<string> => {
+		if (!HASH.test(hash)) throw new Error(`module "${name}" sent a bad hash`);
+		const file = path.join(cache, `${hash}.js`);
+		try {
+			const kept = readFileSync(file);
+			if (sha256(kept) === hash) return kept.toString();
+			rmSync(file, {force: true});
+		} catch {}
+		const got = await fetch(name, hash);
+		if (sha256(got) !== hash) throw new Error(`module "${name}"'s views came damaged (their hash does not match)`);
+		mkdirSync(cache, {recursive: true, mode: 0o700});
+		const tmp = `${file}.${process.pid}.tmp`;
+		writeFileSync(tmp, got, {mode: 0o600});
+		renameSync(tmp, file);
+		log.info('module ui fetched', {module: name, bytes: got.length});
+		return got.toString();
+	};
+
+	/** Removes kept bundles no module of this server lists any more. */
+	const prune = (entries: Map<string, ModuleEntry>): void => {
+		const live = new Set([...entries.values()].flatMap(e => (e.ui ? [`${e.ui.sha256}.js`] : [])));
+		try {
+			for (const f of readdirSync(cache)) if (f.endsWith('.js') && !live.has(f)) rmSync(path.join(cache, f), {force: true});
+		} catch {}
+	};
+
+	const moduleOf = async (name: string): Promise<UiModule> => {
+		// Listed again for each view: a module installed or changed since shows its new views.
+		const entries = await list();
+		const entry = entries.get(name);
+		if (!entry) throw new Error(`module "${name}" is not on the server`);
+		if (!entry.ui) throw new Error(entry.uiError ? `module "${name}"'s views did not build on the server: ${entry.uiError}` : `module "${name}" has no views for the app`);
+		const key = `${name}@${entry.ui.sha256}`;
+		const have = loaded.get(key);
+		if (have) return have;
+		const ui = loadBundle(await codeOf(name, entry.ui.sha256), name);
+		loaded.set(key, ui);
+		prune(entries);
+		return ui;
+	};
+
+	const call = (module: string, op: string, arg?: unknown): Promise<unknown> =>
+		new Promise((resolve, reject) => {
+			const stop = app.request({t: 'call', module, op, ...(arg !== undefined && {arg})}, m => {
+				if (m.t === 'call.result') {
+					if (m.ok === true) resolve(m.value);
+					else reject(new Error(String(m.error ?? 'the call failed')));
+					return true;
+				}
+				if (m.t === 'error') {
+					reject(new Error(String(m.message ?? 'the call failed')));
+					return true;
+				}
+				return false;
+			});
+			setTimeout(() => {
+				stop();
+				reject(new Error(`"${op}" did not answer in 5 minutes`));
+			}, CALL_MS).unref();
+		});
+
+	/** Shows a module's view the server asked for (`view` of kind `module`) until the view closes. */
+	return async (data: Record<string, unknown>, ctx: CommandContext): Promise<void> => {
+		const {module, view, props} = data;
+		if (typeof module !== 'string' || !NAME.test(module) || typeof view !== 'string' || !VIEW.test(view)) throw new Error('The view to show is not valid');
+		if (!ctx.mount) throw new Error('This console shows no views');
+		const ui = await moduleOf(module);
+		const make = Object.hasOwn(ui.views, view) ? ui.views[view] : undefined;
+		if (typeof make !== 'function') throw new Error(`module "${module}" has no view "${view}"`);
+		const viewProps = (control: UiViewProps['control']): UiViewProps => ({props, call: (op, arg) => call(module, op, arg), control});
+		await ctx.mount(control => make(viewProps(control)), {target: 'panel'});
+	};
+}

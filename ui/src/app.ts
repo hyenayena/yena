@@ -34,6 +34,9 @@ export type RunIo = {
 // A view's data (JSON text), as yenapi bounds it: 1 MiB.
 const VIEW_CHARS = 1024 * 1024;
 
+// What the api answers to the app's own requests (by their id).
+const REQUEST_ANSWERS = new Set(['modules.list', 'data', 'bundle.done', 'call.result', 'error']);
+
 type Run = {resolve: (d: Done) => void; io: RunIo; lostTimer?: ReturnType<typeof setTimeout>};
 export type CatalogEntry = {name: string; aliases?: string[]; subs?: CatalogEntry[]; options?: {name: string; aliases?: string[]}[]};
 
@@ -110,6 +113,7 @@ export class App {
 	#catalog: CatalogEntry[] = [];
 	#catalogParts: CatalogEntry[] = [];
 	#catalogWaiters: ((c: CatalogEntry[]) => void)[] = [];
+	readonly #answers = new Map<string, (m: Message) => void>();
 	/** The chat channel's messages go here (the chat client, while one is made). */
 	onChat: ((m: Message) => void) | undefined;
 
@@ -160,6 +164,20 @@ export class App {
 	}
 
 	/** Asks for the command catalogue; resolves with it when its last part came. */
+	/**
+	 * Sends a request of the app's own and hands every answer with its id to `on` until it says it is done (true);
+	 * returns a function that stops listening.
+	 */
+	request(m: Message & {t: string}, on: (answer: Message) => boolean | void): () => void {
+		const id = `q${++this.#next}`;
+		const off = (): void => void this.#answers.delete(id);
+		this.#answers.set(id, a => {
+			if (on(a) === true) off();
+		});
+		this.#s.send({...m, id});
+		return off;
+	}
+
 	requestCatalog(): Promise<CatalogEntry[]> {
 		this.#catalogParts = [];
 		this.#s.send({t: 'catalog', id: 'c1'});
@@ -196,6 +214,11 @@ export class App {
 	}
 
 	handle(m: Message): void {
+		// Answers to a request of the app's own (modules, bundles, calls) go to whoever is waiting for that id.
+		if (REQUEST_ANSWERS.has(String(m.t)) && typeof m.id === 'string') {
+			this.#answers.get(m.id)?.(m);
+			return;
+		}
 		switch (m.t) {
 			case 'print':
 				return this.#ioOf(m.id).print(sanitize(String(m.text ?? '')));
@@ -333,7 +356,8 @@ export class App {
 		}
 		if (kind === 'secret') {
 			// Never numbered, never kept: lost if the connection drops on the way (the api then ends the run).
-			if (v === undefined || v === '') this.#s.send({t: 'reply', id, q, cancel: true});
+			// Its cancel too: the api takes no other answer to a secret prompt.
+			if (v === undefined || v === '') this.#s.send({t: 'reply', id, q, cancel: true}, {nb: true});
 			else if (!this.#s.send({t: 'reply', id, q, value: v}, {nb: true})) this.#note('Not connected: the secret was not sent; run the command again', 'warn', id);
 			return;
 		}
