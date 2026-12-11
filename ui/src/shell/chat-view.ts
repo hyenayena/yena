@@ -9,6 +9,7 @@ import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/pr
 import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
 import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
+import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -48,6 +49,22 @@ export function chatViewRequest(data: Record<string, unknown>): {provider: strin
 	return {provider: frame.provider, req: {...frame.req, ...(send !== undefined && {send}), ...(notice !== undefined && {notice})}};
 }
 
+/** The profile store of a module chat open in the server: records go there, its lines come from there; it binds the session itself. */
+export function remoteProfiles(openChat: () => Promise<RemoteChat | undefined>): ProfileStore {
+	const none = async () => undefined;
+	return {
+		bind: none,
+		touch: none,
+		addLine: async (_id, line) => (await openChat())?.record({...line, kind: 'line'}),
+		addRecord: async (_id, record) => (await openChat())?.record(record),
+		lines: async () => (await openChat())?.lines().catch(() => []) ?? [],
+		lookup: none,
+		has: async () => false,
+		ids: async () => new Set(),
+		listFor: async () => [],
+	};
+}
+
 export function createChatView(session: LinkSession, app: App, log: Logger): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
 	resetHighlighterForTests(highlightImporter);
 	let chat: RemoteChat | undefined;
@@ -72,10 +89,9 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (da
 			stream.on('close', () => {
 				if (app.onChat === route) app.onChat = undefined;
 			});
-			const {profile: _profile, ...rest} = req;
 			chat = undefined;
 			opening = new Promise(r => (ready = r));
-			const done = openOverStream(stream as unknown as HostStream, providerId, rest, env, {
+			const done = openOverStream(stream as unknown as HostStream, providerId, req, env, {
 				log,
 				onChat: c => {
 					chat = c;
@@ -113,6 +129,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (da
 		}
 		return runChatView(provider, req, ctx, {
 			log,
+			// A module chat: the service binds its session; what the view shows of its agents is kept there.
+			...(req.profile && {profiles: remoteProfiles(openChat)}),
 			remote: {
 				readBranch: async () => (await openChat())?.branch().catch(() => undefined),
 				listFiles: async () => (await openChat())?.files().catch(() => []) ?? [],

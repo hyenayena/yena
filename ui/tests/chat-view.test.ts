@@ -2,7 +2,7 @@ import {expect, test} from 'bun:test';
 import type {LinkSession} from '../src/link/session.js';
 import {LinkChatStream} from '../src/shell/chat-stream.js';
 import {App, type RunIo} from '../src/app.js';
-import {chatViewRequest, detailLines} from '../src/shell/chat-view.js';
+import {chatViewRequest, detailLines, remoteProfiles} from '../src/shell/chat-view.js';
 
 test('the chat the server asks to show is checked as the chat host checks an open', () => {
 	expect(chatViewRequest({provider: 'claude', req: {origin: 'user', fresh: false, resume: 'abc', fork: true, extra: 1}, send: 'hi'})).toEqual({
@@ -94,4 +94,18 @@ test('the chat\'s code highlighter loads from the modules built into the app', a
 	resetHighlighterForTests(highlightImporter);
 	expect(await preloadHighlighter()).toBe(true);
 	await expect(highlightImporter('highlight.js/lib/languages/cobol')).rejects.toThrow(/not built into the app/);
+});
+
+test('a module chat: its profile comes checked; its records go to the server and its lines come from there', async () => {
+	const profile = {id: 'clan', owner: 'clan', appendSystemPrompt: 'M.', mainTools: ['Agent'], agents: {a: {description: 'd', prompt: 'p', label: 'A', tone: 'teal'}}};
+	expect(chatViewRequest({provider: '', req: {origin: 'user', fresh: true, profile}}).req.profile?.id).toBe('clan');
+	expect(() => chatViewRequest({provider: '', req: {origin: 'user', fresh: true, profile: {...profile, id: 'Bad id'}}})).toThrow();
+	const records: unknown[] = [];
+	const chat = {record: (r: unknown) => void records.push(r), lines: async () => [{n: 1, at: 2, kind: 'silence'}]};
+	const store = remoteProfiles(async () => chat as never);
+	await store.bind('s', {id: 'clan', owner: 'clan'});
+	await store.addRecord('s', {n: 1, kind: 'direction', text: 'go'});
+	await store.addLine('s', {n: 2, agent: 'a', text: 'hi'});
+	expect(records).toEqual([{n: 1, kind: 'direction', text: 'go'}, {n: 2, agent: 'a', text: 'hi', kind: 'line'}]);
+	expect(await store.lines('s')).toEqual([{n: 1, at: 2, kind: 'silence'}] as never);
 });
