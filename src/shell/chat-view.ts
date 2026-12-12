@@ -12,6 +12,7 @@ import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
 import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
 import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
+import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -67,8 +68,8 @@ export function remoteProfiles(openChat: () => Promise<RemoteChat | undefined>):
 	};
 }
 
-/** What the chat's banner shows of the build: the app, the server it is connected to, the server's modules. */
-async function serverBuild(session: LinkSession, app: App): Promise<BuildInfo> {
+/** What the banner shows of the build: the app, the server it is connected to, the server's modules. */
+export async function serverBuild(session: LinkSession, app: App): Promise<BuildInfo> {
 	const version = `${pkg.version}${session.api ? ` · yenapi ${session.api}` : ''}`;
 	try {
 		const modules = [...(await listModules(app)).values()].map(m => ({name: m.name, version: m.version}));
@@ -78,7 +79,7 @@ async function serverBuild(session: LinkSession, app: App): Promise<BuildInfo> {
 	}
 }
 
-export function createChatView(session: LinkSession, app: App, log: Logger): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
+export function createChatView(session: LinkSession, app: App, log: Logger, bannerNotes?: BannerNotes): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
 	resetHighlighterForTests(highlightImporter);
 	let chat: RemoteChat | undefined;
 	let ready: (c: RemoteChat) => void = () => {};
@@ -144,6 +145,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger): (da
 			log,
 			// The banner: this app's version and the server's, with the server's modules.
 			build: await serverBuild(session, app),
+			// Updates offered: in the banner, drawn again when one comes.
+			...(bannerNotes && {bannerNotes}),
 			// A module chat: the service binds its session; what the view shows of its agents is kept there.
 			...(req.profile && {profiles: remoteProfiles(openChat)}),
 			remote: {

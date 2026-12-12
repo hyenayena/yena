@@ -4,8 +4,8 @@ import path from 'node:path';
 
 const has = (cmd: string): boolean => Bun.which(cmd) !== null;
 
-/** Puts text on the user's clipboard: the platform's tool, else OSC 52 to the terminal. */
-export function copyToClipboard(text: string): boolean {
+/** Puts text on the clipboard with the platform's own tool (pbcopy, clip, wl-copy, xclip, xsel); false when there is none. */
+export function systemCopy(text: string): boolean {
 	const tools: string[][] =
 		process.platform === 'darwin'
 			? [['pbcopy']]
@@ -18,6 +18,12 @@ export function copyToClipboard(text: string): boolean {
 		const r = Bun.spawnSync(cmd, {stdin: Buffer.from(text), stdout: 'ignore', stderr: 'ignore'});
 		if (r.exitCode === 0) return true;
 	}
+	return false;
+}
+
+/** Puts text on the user's clipboard: the platform's tool, else OSC 52 to the terminal. */
+export function copyToClipboard(text: string): boolean {
+	if (systemCopy(text)) return true;
 	if (!process.stdout.isTTY) return false;
 	process.stdout.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`);
 	return true;

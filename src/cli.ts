@@ -16,6 +16,7 @@ import path from 'node:path';
 import {holdStdin, readHidden, readLine} from './term/input.js';
 import {renderBlocks, sanitize, type Style} from './term/render.js';
 import {runShell} from './shell/start.js';
+import {createBannerNotes} from '../.modules/core/src/kit/banner.js';
 import type {Command} from './api.js';
 
 const VERSION = pkg.version;
@@ -434,9 +435,16 @@ async function cmdShell(p: Pairing): Promise<void> {
 	});
 	const app = new App(session, lineIo(t => process.stdout.write(t), style));
 	holder.current = app;
-	// The server's notices (updates offered at the start, …) wait until the console can show them.
+	// Updates offered at the start (the server's report, the app's own) go in the banner; later notices wait until the
+	// console can show them.
+	const bannerNotes = createBannerNotes();
 	const early: {text: string; detail?: string}[] = [];
-	app.onNotice = ({text, detail}) => (notice ? notice(text, detail) : void early.push({text, ...(detail !== undefined && {detail})}));
+	app.onNotice = ({text, detail, alert}) => {
+		const n = {text, ...(detail !== undefined && {detail})};
+		if (alert) bannerNotes.add(n);
+		else if (notice) notice(text, detail);
+		else early.push(n);
+	};
 	say(`Connecting to ${p.name} (${p.url})…`, 'muted');
 	try {
 		await session.start();
@@ -449,10 +457,11 @@ async function cmdShell(p: Pairing): Promise<void> {
 		app,
 		dir,
 		local: restart => localCommands(session, app, p, restart),
+		bannerNotes,
 		ready: n => {
 			notice = n;
 			for (const e of early.splice(0)) n(e.text, e.detail);
-			void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && n(note));
+			void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && bannerNotes.add({text: note}));
 		},
 	});
 	session.stop();

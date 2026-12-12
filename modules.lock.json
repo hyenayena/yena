@@ -1,4 +1,4 @@
 {
-	"core": {"repo": "https://github.com/hyenayena/core.git", "commit": "c9775a9f8c1a37e05c61117aad26768aa695095d"},
-	"chat": {"repo": "https://github.com/hyenayena/chat.git", "commit": "39d5f39d30f82d0914f0591348565030fb748baf"}
+	"core": {"repo": "https://github.com/hyenayena/core.git", "commit": "d9f60648421ba9c960fab7ddedf1152929042aa9"},
+	"chat": {"repo": "https://github.com/hyenayena/chat.git", "commit": "90ccd4777f97b7db906d491d35a62f109c324e7a"}
 }

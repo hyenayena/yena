@@ -8,7 +8,8 @@ import {callModule, createModuleUi} from './module-ui.js';
 import {withRemoteSettings} from './settings.js';
 import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
-import {createChatView} from './chat-view.js';
+import {createChatView, serverBuild} from './chat-view.js';
+import {startClipboardBridge} from './clipboard.js';
 import type {FlowRequest} from '../../.modules/chat/src/open-flow.js';
 import type {App} from '../app.js';
 import type {LinkSession} from '../link/session.js';
@@ -20,6 +21,7 @@ import {loadPrefs} from '../../.modules/core/src/view/prefs.js';
 import {createInputProxy} from '../../.modules/core/src/mouse/input.js';
 import {createMouseTerminal} from '../../.modules/core/src/mouse/terminal.js';
 import {frameMetrics, startFrameMetrics} from '../../.modules/core/src/kit/frame-metrics.js';
+import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
 
 export type ShellDeps = {
 	session: LinkSession;
@@ -27,6 +29,8 @@ export type ShellDeps = {
 	dir: string;
 	/** The app's own console commands (status, server, update); `restart` starts the console again when it closes. */
 	local: (restart: () => void) => Command[];
+	/** Updates the banner offers (the server's at the start, the app's own): the console's and the chat's banner. */
+	bannerNotes?: BannerNotes;
 	/** Called once the shell can show notices: hands back the function that shows one. */
 	ready?: (notice: (text: string, detail?: string) => void) => void;
 };
@@ -58,7 +62,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		if (!done.ok) throw doneError(done);
 	};
 	let reload = false;
-	const chatView = createChatView(d.session, d.app, log.child('chat'));
+	const chatView = createChatView(d.session, d.app, log.child('chat'), d.bannerNotes);
 	const moduleView = createModuleUi(d.app, d.dir, log.child('modules'));
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
@@ -81,9 +85,13 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	};
 	warm();
 
+	// What the console copies reaches the clipboard even where the terminal ignores OSC 52.
+	const stopClipboard = startClipboardBridge(path.join(d.dir, 'clipboard'));
+	// The console's banner (when it starts without the chat): the versions and the server's modules, a second at most.
+	const build = await Promise.race([serverBuild(d.session, d.app), Bun.sleep(1000).then(() => undefined)]);
 	const proxy = process.stdin.isTTY ? createInputProxy(process.stdin) : undefined;
 	const mouse = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
-	const instance = render(<App_ registry={registry} log={log} mouse={mouse} input={proxy} alerts={[]} events={events} />, {
+	const instance = render(<App_ registry={registry} log={log} mouse={mouse} input={proxy} alerts={[]} events={events} {...(build && {build})} {...(d.bannerNotes && {bannerNotes: d.bannerNotes})} />, {
 		...(proxy ? {stdin: proxy.stream as unknown as NodeJS.ReadStream} : {}),
 		exitOnCtrlC: false,
 		onRender: ({renderTime}: {renderTime: number}) => frameMetrics().render(renderTime),
@@ -95,6 +103,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		await instance.waitUntilExit();
 	} finally {
 		mouse?.shutdown();
+		stopClipboard();
 		d.app.afterFresh = undefined;
 		d.app.cancelAll();
 	}
