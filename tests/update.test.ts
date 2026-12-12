@@ -90,3 +90,10 @@ test('old versions are pruned: the current one and the one before stay', async (
 	await update({version: '0.1.0', layout: h.l, fetch: f, keys: [r.pub], target: 'linux-x64', execPath: h.exe});
 	expect(['0.1.0', '0.2.0', '0.3.0', '0.4.0'].filter(v => existsSync(path.join(h.l.versions, v)))).toEqual(['0.3.0', '0.4.0']);
 });
+
+test('a repository without a release is no failure: nothing to update; other HTTP errors still fail', async () => {
+	const h = fakeHome('0.2.0');
+	expect(await update({version: '0.2.0', layout: h.l, fetch: serve({}), target: 'linux-x64', execPath: h.exe})).toEqual({updated: false, reason: 'no release of Yena is published yet'});
+	const down: Fetch = async () => ({ok: false, status: 503, bytes: async () => new Uint8Array()});
+	await expect(update({version: '0.2.0', layout: h.l, fetch: down, target: 'linux-x64', execPath: h.exe})).rejects.toThrow(/HTTP 503/);
+});

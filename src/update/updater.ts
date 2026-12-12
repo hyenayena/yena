@@ -41,8 +41,12 @@ const defaultFetch: Fetch = async url => {
 	return {ok: r.ok, status: r.status, bytes: async () => new Uint8Array(await r.arrayBuffer())};
 };
 
+/** GitHub answers 404 for releases/latest while the repository has no release yet. */
+export class NoRelease extends Error {}
+
 async function get(f: Fetch, url: string, max: number): Promise<Uint8Array> {
 	const r = await f(url);
+	if (r.status === 404 && url === latestUrl('manifest.json')) throw new NoRelease(`${url}: no release`);
 	if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
 	const b = await r.bytes();
 	if (b.length > max) throw new Error(`${url}: larger than expected`);
@@ -51,7 +55,9 @@ async function get(f: Fetch, url: string, max: number): Promise<Uint8Array> {
 
 /** The newest release's manifest, checked against the release keys. */
 export async function latest(f: Fetch = defaultFetch, keys?: readonly string[]): Promise<Manifest> {
-	const [bytes, sig] = await Promise.all([get(f, latestUrl('manifest.json'), 64 * 1024), get(f, latestUrl('manifest.json.sig'), 1024)]);
+	// The manifest first: its 404 (no release yet) is told apart from the other failures.
+	const bytes = await get(f, latestUrl('manifest.json'), 64 * 1024);
+	const sig = await get(f, latestUrl('manifest.json.sig'), 1024);
 	return verifyManifest(bytes, Buffer.from(sig).toString('utf8'), keys);
 }
 
@@ -73,7 +79,13 @@ export async function update(d: UpdateDeps): Promise<UpdateResult> {
 	const target = d.target ?? currentTarget();
 	if (!target) return {updated: false, reason: 'there is no build for this machine'};
 	const f = d.fetch ?? defaultFetch;
-	const m = await latest(f, d.keys);
+	let m: Manifest;
+	try {
+		m = await latest(f, d.keys);
+	} catch (err) {
+		if (err instanceof NoRelease) return {updated: false, reason: 'no release of Yena is published yet'};
+		throw err;
+	}
 	if (!older(d.version, m.version)) return {updated: false, reason: `${d.version} is the newest`};
 	const file = m.files[target];
 	if (!file) return {updated: false, reason: `release ${m.version} has no build for ${target}`};
