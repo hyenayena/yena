@@ -5,8 +5,8 @@
  *   bun scripts/release.ts keygen    make the release key (once): the private half outside the repository
  *   bun scripts/release.ts build     build every target into dist/release/<version>/, write and sign manifest.json
  *
- * GitHub Actions runs build and publishes on a tag ui-v<version> on main (.github/workflows/release.yml); by hand: a GitHub
- * release tagged ui-v<version> on hyenayena/yena with every file of dist/release/<version>/ (the binaries,
+ * GitHub Actions runs build and publishes on a tag v<version> on main (.github/workflows/release.yml); by hand: a GitHub
+ * release tagged v<version> on hyenayena/yena with every file of dist/release/<version>/ (the binaries,
  * manifest.json, manifest.json.sig, install.sh, install.ps1).
  * The release key's private half: $YENA_RELEASE_KEY, default ~/.config/yena-release/release-key.pem (mode 0600).
  */
@@ -70,7 +70,7 @@ async function build(): Promise<void> {
 	writeFileSync(path.join(out, 'manifest.json.sig'), `${sig}\n`);
 	for (const f of ['install.sh', 'install.ps1']) copyFileSync(path.join(root, f), path.join(out, f));
 	chmodSync(path.join(out, 'install.sh'), 0o755);
-	console.log(`Release ${version} in ${out}: publish every file there as GitHub release ui-v${version} on hyenayena/yena.`);
+	console.log(`Release ${version} in ${out}: publish every file there as GitHub release v${version} on hyenayena/yena.`);
 }
 
 const cmd = process.argv[2];

@@ -4,7 +4,7 @@ import {RELEASE_KEYS} from './release-key.js';
 /** Where releases are published: GitHub releases of the yena repository. */
 export const RELEASES = 'https://github.com/hyenayena/yena/releases';
 export const latestUrl = (file: string): string => `${RELEASES}/latest/download/${file}`;
-export const versionUrl = (version: string, file: string): string => `${RELEASES}/download/ui-v${version}/${file}`;
+export const versionUrl = (version: string, file: string): string => `${RELEASES}/download/v${version}/${file}`;
 
 export const TARGETS = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64', 'linux-x64-musl', 'linux-arm64-musl', 'windows-x64'] as const;
 export type Target = (typeof TARGETS)[number];

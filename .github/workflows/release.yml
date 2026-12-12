@@ -1,4 +1,4 @@
-# A release of the app: push a tag ui-v<version> (the version in package.json) on a commit of main: releases come
+# A release of the app: push a tag v<version> (the version in package.json) on a commit of main: releases come
 # from main only (develop is merged there first). Builds every target, signs the
 # manifest with the release key (secret YENA_RELEASE_KEY: the PEM that scripts/release.ts keygen made) and
 # publishes the GitHub release that install.sh, install.ps1 and the apps' self-update read.
@@ -6,7 +6,7 @@ name: Release
 
 on:
   push:
-    tags: ['ui-v*']
+    tags: ['v*']
 
 permissions:
   contents: write
@@ -33,7 +33,7 @@ jobs:
       - name: The tag names the version in package.json
         run: |
           version=$(bun -e 'console.log(require("./package.json").version)')
-          [ "$GITHUB_REF_NAME" = "ui-v$version" ] || { echo "Tag $GITHUB_REF_NAME, but package.json says $version"; exit 1; }
+          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME, but package.json says $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - run: bun install --frozen-lockfile
       - run: bun run modules

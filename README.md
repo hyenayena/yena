@@ -26,7 +26,7 @@ Then on the server `./yenapi pair`, and here `yena connect`: it asks for the cod
 ## Release
 GitHub Actions builds and publishes releases (`.github/workflows/release.yml`); `ci.yml` typechecks and tests every push.
 1. Once: `bun scripts/release.ts keygen` makes the release key outside the repository (`~/.config/yena-release/release-key.pem`, or `$YENA_RELEASE_KEY`) and prints its public half: add it to `src/update/release-key.ts`. Put the private key (the whole PEM) in the repository's Actions secret `YENA_RELEASE_KEY`, and keep a backup of it: without it no update reaches installed apps.
-2. Set the version in `package.json`, commit, then tag and push: `git tag ui-v<version> && git push origin ui-v<version>`. The workflow checks the tag against `package.json`, tests, builds every target, signs `manifest.json` and publishes the release `ui-v<version>` (marked latest) with the binaries, the manifest, its signature and the installers.
+2. Set the version in `package.json`, commit, then tag and push: `git tag v<version> && git push origin v<version>`. The workflow checks the tag against `package.json`, tests, builds every target, signs `manifest.json` and publishes the release `v<version>` (marked latest) with the binaries, the manifest, its signature and the installers.
 3. By hand instead: `bun scripts/release.ts build` writes the same files to `dist/release/<version>/`; publish them as that release.
 
 ## License

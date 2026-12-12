@@ -61,7 +61,7 @@ test('an update installs the newer version beside the old one and moves the link
 	const bin = Buffer.from('new binary');
 	const r = release('0.3.0', bin);
 	const h = fakeHome('0.2.0');
-	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'ui-v0.3.0/yena-linux-x64': bin});
+	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'v0.3.0/yena-linux-x64': bin});
 	const res = await update({version: '0.2.0', layout: h.l, fetch: f, keys: [r.pub], target: 'linux-x64', execPath: h.exe});
 	expect(res).toEqual({updated: true, from: '0.2.0', to: '0.3.0'});
 	expect(readlinkSync(h.l.link)).toBe(path.join(h.l.versions, '0.3.0', 'yena'));
@@ -73,7 +73,7 @@ test('an update installs the newer version beside the old one and moves the link
 test('a binary that does not match the signed manifest is not installed; an app run from elsewhere does not update', async () => {
 	const r = release('0.3.0', Buffer.from('good'));
 	const h = fakeHome('0.2.0');
-	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'ui-v0.3.0/yena-linux-x64': Buffer.from('evil')});
+	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'v0.3.0/yena-linux-x64': Buffer.from('evil')});
 	await expect(update({version: '0.2.0', layout: h.l, fetch: f, keys: [r.pub], target: 'linux-x64', execPath: h.exe})).rejects.toThrow(/does not match/);
 	expect(readlinkSync(h.l.link)).toBe(h.exe);
 	expect(existsSync(path.join(h.l.versions, '0.3.0', 'yena'))).toBe(false);
@@ -86,7 +86,7 @@ test('old versions are pruned: the current one and the one before stay', async (
 	for (const v of ['0.2.0', '0.3.0']) mkdirSync(path.join(h.l.versions, v));
 	const bin = Buffer.from('x');
 	const r = release('0.4.0', bin);
-	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'ui-v0.4.0/yena-linux-x64': bin});
+	const f = serve({'download/manifest.json': r.bytes, 'download/manifest.json.sig': r.sig, 'v0.4.0/yena-linux-x64': bin});
 	await update({version: '0.1.0', layout: h.l, fetch: f, keys: [r.pub], target: 'linux-x64', execPath: h.exe});
 	expect(['0.1.0', '0.2.0', '0.3.0', '0.4.0'].filter(v => existsSync(path.join(h.l.versions, v)))).toEqual(['0.3.0', '0.4.0']);
 });
