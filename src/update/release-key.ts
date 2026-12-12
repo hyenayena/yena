@@ -3,4 +3,4 @@
  * these is installed by an update. The private half never enters the repository: scripts/release.ts keygen
  * makes it outside (see that script). Empty: this build does not update itself.
  */
-export const RELEASE_KEYS: readonly string[] = [];
+export const RELEASE_KEYS: readonly string[] = ['9QnlKSeEenJQtBD39KlUxEaMRjJQqF+g3IdZZPIMtPo='];
