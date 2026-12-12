@@ -1,4 +1,5 @@
-# A release of the app: push a tag ui-v<version> (the version in package.json). Builds every target, signs the
+# A release of the app: push a tag ui-v<version> (the version in package.json) on a commit of main: releases come
+# from main only (develop is merged there first). Builds every target, signs the
 # manifest with the release key (secret YENA_RELEASE_KEY: the PEM that scripts/release.ts keygen made) and
 # publishes the GitHub release that install.sh, install.ps1 and the apps' self-update read.
 name: Release
@@ -20,6 +21,12 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag is on main
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag $GITHUB_REF_NAME is not on main: releases come from main"; exit 1; }
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5

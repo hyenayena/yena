@@ -5,7 +5,7 @@
  *   bun scripts/release.ts keygen    make the release key (once): the private half outside the repository
  *   bun scripts/release.ts build     build every target into dist/release/<version>/, write and sign manifest.json
  *
- * GitHub Actions runs build and publishes on a tag ui-v<version> (.github/workflows/release.yml); by hand: a GitHub
+ * GitHub Actions runs build and publishes on a tag ui-v<version> on main (.github/workflows/release.yml); by hand: a GitHub
  * release tagged ui-v<version> on hyenayena/yena with every file of dist/release/<version>/ (the binaries,
  * manifest.json, manifest.json.sig, install.sh, install.ps1).
  * The release key's private half: $YENA_RELEASE_KEY, default ~/.config/yena-release/release-key.pem (mode 0600).
