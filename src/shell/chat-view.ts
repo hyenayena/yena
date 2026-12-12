@@ -107,6 +107,9 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 			opening = new Promise(r => (ready = r));
 			const done = openOverStream(stream as unknown as HostStream, providerId, req, env, {
 				log,
+				// The assistant's console commands run in this console, as in the monolith's window: shown there (dev's
+				// test view with its bars in the panel), each sent to the server as the app's own line.
+				...(env.commandBridge && {bridge: env.commandBridge}),
 				onChat: c => {
 					chat = c;
 					ready(c);
