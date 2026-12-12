@@ -133,6 +133,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 		ask: () => notHere('ask'),
 		validModel: () => true,
 	};
+	/** The chat view shown now: a new one takes its place (as chat's hub replaces the chat), else the main area is taken. */
+	let shown: {close: () => void; done: Promise<void>} | undefined;
 	return async (data, ctx) => {
 		let req: FlowRequest;
 		try {
@@ -141,10 +143,31 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 			log.warn('chat view refused', {error: (err as Error).message});
 			throw err;
 		}
-		return runChatView(provider, req, ctx, {
+		// The banner: this app's version and the server's, with the server's modules.
+		const build = await serverBuild(session, app);
+		while (shown) {
+			const previous = shown;
+			previous.close();
+			await previous.done.catch(() => {});
+			if (shown === previous) shown = undefined;
+		}
+		let closeView: (() => void) | undefined;
+		let closeRequested = false;
+		const held = {
+			close: () => {
+				closeRequested = true;
+				closeView?.();
+			},
+			done: Promise.resolve(),
+		};
+		shown = held;
+		held.done = runChatView(provider, req, ctx, {
+			onMount: c => {
+				closeView = c;
+				if (closeRequested) queueMicrotask(c);
+			},
 			log,
-			// The banner: this app's version and the server's, with the server's modules.
-			build: await serverBuild(session, app),
+			build,
 			// Updates offered: in the banner, drawn again when one comes.
 			...(bannerNotes && {bannerNotes}),
 			// A module chat: the service binds its session; what the view shows of its agents is kept there.
@@ -160,5 +183,10 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 				},
 			},
 		});
+		try {
+			await held.done;
+		} finally {
+			if (shown === held) shown = undefined;
+		}
 	};
 }
