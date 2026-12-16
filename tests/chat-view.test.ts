@@ -3,6 +3,7 @@ import type {LinkSession} from '../src/link/session.js';
 import {LinkChatStream} from '../src/shell/chat-stream.js';
 import {App, type RunIo} from '../src/app.js';
 import {chatViewRequest, detailLines, remoteProfiles} from '../src/shell/chat-view.js';
+import {choiceLabel} from '../src/shell/io.js';
 
 test('the chat the server asks to show is checked as the chat host checks an open', () => {
 	expect(chatViewRequest({provider: 'claude', req: {origin: 'user', fresh: false, resume: 'abc', fork: true, extra: 1}, send: 'hi'})).toEqual({
@@ -40,6 +41,23 @@ test('a view the server asks for: its pieces joined, shown once, and the server 
 	app.handle({t: 'view', id: r2.id, q: 'q2', kind: 'chat', data: 'not json'});
 	await Bun.sleep(5);
 	expect(sent.filter(m => m.t === 'viewed').slice(1).map(m => m.error)).toEqual(['This console shows no views; run yena in a terminal', "The view's data is not JSON"]);
+});
+
+test('a view of a run this app did not start (one of an app that quit) ends at once and is not shown', async () => {
+	const sent: {t: string; id?: string; q?: string; error?: string}[] = [];
+	const shown: unknown[] = [];
+	const app = new App({send: (m: {t: string}) => void sent.push(m)} as unknown as LinkSession, {...quietIo(), view: async kind => void shown.push(kind)});
+	app.handle({t: 'view', id: 'r3-0badc0de', q: 'q1', kind: 'chat', data: JSON.stringify({provider: '', req: {origin: 'user', fresh: true, attach: true}})});
+	await Bun.sleep(5);
+	expect(shown).toEqual([]);
+	expect(sent).toEqual([{t: 'viewed', id: 'r3-0badc0de', q: 'q1'}]);
+});
+
+test('the chat menu\'s marks show as ASCII on a terminal without such glyphs', () => {
+	expect(choiceLabel('⚠ Fix the build · waiting for your answer', true)).toBe('! Fix the build · waiting for your answer');
+	expect(choiceLabel('● Refactor · working', true)).toBe('* Refactor · working');
+	expect(choiceLabel('⚠ Fix the build', false)).toBe('⚠ Fix the build');
+	expect(choiceLabel('Plain ⚠ inside', true)).toBe('Plain ⚠ inside');
 });
 
 function quietIo(): RunIo {

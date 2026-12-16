@@ -324,6 +324,12 @@ export class App {
 		}
 		this.#views.delete(key);
 		if (this.#viewing.has(key)) return;
+		// A view of a run this app did not start: one of an app that quit without ending it (the computer slept, the app
+		// was killed). It ends here; the chat stays in the server and "chat" (which starts with the app) shows it again.
+		if (!this.#runs.has(id)) {
+			this.#s.send({t: 'viewed', id, q});
+			return;
+		}
 		const io = this.#ioOf(id);
 		const fail = (error: string): void => void this.#s.send({t: 'viewed', id, q, error: error.slice(0, 2000)});
 		let data: unknown;

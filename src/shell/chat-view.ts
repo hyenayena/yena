@@ -97,16 +97,25 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 		redact: t => t,
 		admit: async () => {},
 		open: (req, env) => {
-			const stream = new LinkChatStream(session);
-			const route = (m: Message) => stream.handle(m);
-			app.onChat = route;
-			stream.on('close', () => {
-				if (app.onChat === route) app.onChat = undefined;
-			});
+			// The link's chat tunnel; made again when it is gone (a new link session after the computer slept), so the
+			// chat joins again in the service and gets what it missed instead of ending.
+			const tunnel = (): HostStream => {
+				const stream = new LinkChatStream(session);
+				const route = (m: Message) => stream.handle(m);
+				app.onChat = route;
+				stream.on('close', () => {
+					if (app.onChat === route) app.onChat = undefined;
+				});
+				return stream as unknown as HostStream;
+			};
 			chat = undefined;
 			opening = new Promise(r => (ready = r));
-			const done = openOverStream(stream as unknown as HostStream, providerId, req, env, {
+			const done = openOverStream(tunnel(), providerId, req, env, {
 				log,
+				reconnect: async () => {
+					await session.ready();
+					return tunnel();
+				},
 				// The assistant's console commands run in this console, as in the monolith's window: shown there (dev's
 				// test view with its bars in the panel), each sent to the server as the app's own line.
 				...(env.commandBridge && {bridge: env.commandBridge}),

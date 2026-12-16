@@ -5,6 +5,7 @@ import {copyToClipboard, editText} from '../term/system.js';
 import {ListPicker} from '../../.modules/core/src/kit/ListPicker.js';
 import {SecretInput} from '../../.modules/core/src/kit/SecretInput.js';
 import {TextField} from '../../.modules/core/src/kit/TextField.js';
+import {asciiGlyphs, glyph} from '../../.modules/core/src/kit/glyphs.js';
 import type {StyledBlock} from '../term/render.js';
 
 type View = (control: MountControl, done: (value: string | undefined) => void) => React.ReactElement;
@@ -24,6 +25,14 @@ async function ask(ctx: CommandContext, view: View): Promise<string | undefined>
 	return value;
 }
 
+/** A choice as this terminal shows it: the marks the server puts first (⚠ a question waits, ● at work) as ASCII where it has no such glyphs. */
+export function choiceLabel(choice: string, ascii = asciiGlyphs(process.env)): string {
+	if (!ascii) return choice;
+	if (choice.startsWith('⚠ ')) return `${glyph('warning', {ascii})}${choice.slice(1)}`;
+	if (choice.startsWith('● ')) return `${glyph('bullet', {ascii})}${choice.slice(1)}`;
+	return choice;
+}
+
 const host = (control: MountControl) => (control.host ? {host: control.host} : {});
 
 /** The views the server's questions are asked with: the same kit pieces the monolith's modules used. */
@@ -37,7 +46,7 @@ export function promptView(p: PromptSpec): View {
 					title={p.label}
 					empty="Nothing to choose from"
 					action="Choose"
-					items={(p.choices ?? []).map(c => ({id: c, label: c}))}
+					items={(p.choices ?? []).map(c => ({id: c, label: choiceLabel(c)}))}
 					onPick={id => done(id)}
 					close={() => done(undefined)}
 					{...host(control)}
