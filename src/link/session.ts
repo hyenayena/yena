@@ -4,8 +4,8 @@ import {closeMessage, LinkError, type Established} from './handshake.js';
 
 export type Message = {t: string; [key: string]: unknown};
 
-/** The ui keeps what the api has not acknowledged for 5 minutes or 1 MiB (the api keeps 4 MiB). */
-export const LIMITS = {keepMs: 5 * 60_000, keepBytes: 1024 * 1024, ackEvery: 64, ackMs: 1000, helloMs: 5000} as const;
+/** The ui keeps what the api has not acknowledged for 5 minutes or 8 MiB: a chat message with pictures is up to 4 MiB (the api keeps 4 MiB). */
+export const LIMITS = {keepMs: 5 * 60_000, keepBytes: 8 * 1024 * 1024, ackEvery: 64, ackMs: 1000, helloMs: 5000} as const;
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 15_000];
 
 export type Status =

@@ -3,6 +3,7 @@ import pkg from '../../package.json';
 import type {App} from '../app.js';
 import type {LinkSession, Message} from '../link/session.js';
 import {LinkChatStream} from './chat-stream.js';
+import {downloadsDir} from '../store/paths.js';
 import {highlightImporter} from './highlight-modules.js';
 import {listModules} from './module-ui.js';
 import {runChatView, type FlowRequest} from '../../.modules/chat/src/open-flow.js';
@@ -11,6 +12,7 @@ import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/pr
 import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
 import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
+import {saveFile} from '../../.modules/chat/src/file-save.js';
 import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
 import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
 
@@ -184,6 +186,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 			...(bannerNotes && {bannerNotes}),
 			// A module chat: the service binds its session; what the view shows of its agents is kept there.
 			...(req.profile && {profiles: remoteProfiles(openChat)}),
+			// A picture the model made: from the server into this computer's downloads.
+			saveFile: (name, bytes) => saveFile(downloadsDir(), name, bytes),
 			remote: {
 				readBranch: async () => (await openChat())?.branch().catch(() => undefined),
 				listFiles: async () => (await openChat())?.files().catch(() => []) ?? [],

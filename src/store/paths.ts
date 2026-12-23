@@ -12,6 +12,9 @@ export function configDir(platform: NodeJS.Platform = process.platform, env: Rec
 	return path.join(env['XDG_CONFIG_HOME'] || path.join(home, '.config'), 'yena');
 }
 
+/** Where the app puts files the user gets from a chat (a generated picture). */
+export const downloadsDir = (home = os.homedir()): string => path.join(home, 'Downloads', 'Yena');
+
 export function ensureDir(dir: string): void {
 	mkdirSync(dir, {recursive: true, mode: 0o700});
 	if (!lstatSync(dir).isDirectory()) throw new Error(`${dir} is not a folder`);
