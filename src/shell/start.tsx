@@ -10,6 +10,7 @@ import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
 import {createChatView, serverBuild} from './chat-view.js';
 import {startClipboardBridge} from './clipboard.js';
+import {createNotifier, notifyOn, showNotice, watchFocus} from './notify.js';
 import type {FlowRequest} from '../../.modules/chat/src/open-flow.js';
 import type {App} from '../app.js';
 import type {LinkSession} from '../link/session.js';
@@ -62,7 +63,9 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		if (!done.ok) throw doneError(done);
 	};
 	let reload = false;
-	const chatView = createChatView(d.session, d.app, log.child('chat'), d.bannerNotes);
+	const focus = process.stdin.isTTY && process.stdout.isTTY ? watchFocus(process.stdin, process.stdout) : undefined;
+	const notifier = createNotifier({show: showNotice, focused: () => focus?.focused(), on: () => notifyOn(d.dir)});
+	const chatView = createChatView(d.session, d.app, log.child('chat'), d.bannerNotes, notifier);
 	const moduleView = createModuleUi(d.app, d.dir, log.child('modules'));
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());
@@ -89,8 +92,24 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	const stopClipboard = startClipboardBridge(path.join(d.dir, 'clipboard'));
 	// The console's banner (when it starts without the chat): the versions and the server's modules, a second at most.
 	const build = await Promise.race([serverBuild(d.session, d.app), Bun.sleep(1000).then(() => undefined)]);
-	const proxy = process.stdin.isTTY ? createInputProxy(process.stdin) : undefined;
-	const mouse = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
+	const proxy = process.stdin.isTTY ? createInputProxy(focus?.source ?? process.stdin) : undefined;
+	const terminal = proxy ? createMouseTerminal(process.stdout, proxy) : undefined;
+	// Another program in the foreground (the editor) gets neither mouse nor focus reports.
+	const mouse = terminal && {
+		...terminal,
+		pause: () => {
+			focus?.pause();
+			terminal.pause();
+		},
+		resume: () => {
+			terminal.resume();
+			focus?.resume();
+		},
+		shutdown: () => {
+			focus?.shutdown();
+			terminal.shutdown();
+		},
+	};
 	const instance = render(<App_ registry={registry} log={log} mouse={mouse} input={proxy} alerts={[]} events={events} {...(build && {build})} {...(d.bannerNotes && {bannerNotes: d.bannerNotes})} />, {
 		...(proxy ? {stdin: proxy.stream as unknown as NodeJS.ReadStream} : {}),
 		exitOnCtrlC: false,

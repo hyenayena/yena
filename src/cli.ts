@@ -16,6 +16,7 @@ import path from 'node:path';
 import {holdStdin, readHidden, readLine} from './term/input.js';
 import {renderBlocks, sanitize, type Style} from './term/render.js';
 import {runShell} from './shell/start.js';
+import {notifyOn, setNotify, showNotice} from './shell/notify.js';
 import {createBannerNotes} from '../.modules/core/src/kit/banner.js';
 import type {Command} from './api.js';
 
@@ -326,6 +327,22 @@ function localCommands(session: LinkSession, app: App, p: Pairing, restart: () =
 						`App:          Yena ${VERSION} · ${dir}`,
 					].join('\n'),
 				),
+		},
+		{
+			name: 'notify',
+			description: 'Notifications of this computer when the chat is ready or waits for you and the window is not in front',
+			usage: 'notify [on | off | test]',
+			agent: 'deny',
+			run: (args, ctx) => {
+				const [sub] = args;
+				if (args.length > 1 || (sub !== undefined && !['on', 'off', 'test'].includes(sub))) throw new Error('Usage: notify [on | off | test]');
+				if (sub === 'test') {
+					showNotice('Yena', 'Notifications work');
+					return ctx.print('Sent one. Nothing came? Allow notifications for your terminal (or Script Editor) in the system settings');
+				}
+				if (sub !== undefined) setNotify(dir, sub === 'on');
+				ctx.print(`Notifications are ${notifyOn(dir) ? 'on' : 'off'}`);
+			},
 		},
 		{
 			name: 'update',

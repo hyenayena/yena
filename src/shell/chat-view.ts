@@ -12,6 +12,7 @@ import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/pr
 import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
 import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
+import type {Notifier} from './notify.js';
 import {saveFile} from '../../.modules/chat/src/file-save.js';
 import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
 import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
@@ -81,7 +82,7 @@ export async function serverBuild(session: LinkSession, app: App): Promise<Build
 	}
 }
 
-export function createChatView(session: LinkSession, app: App, log: Logger, bannerNotes?: BannerNotes): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
+export function createChatView(session: LinkSession, app: App, log: Logger, bannerNotes?: BannerNotes, notifier?: Notifier): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
 	resetHighlighterForTests(highlightImporter);
 	let chat: RemoteChat | undefined;
 	let ready: (c: RemoteChat) => void = () => {};
@@ -126,6 +127,8 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 					ready(c);
 				},
 			});
+			// Tells the user when the answer is ready or waits for them while they look elsewhere; ends with the session.
+			void done.then(opened => notifier?.watch(opened.session)).catch(() => {});
 			done.catch(() => {
 				ready = () => {};
 				opening = Promise.resolve(undefined);
