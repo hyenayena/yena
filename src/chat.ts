@@ -5,7 +5,7 @@ import {renderBlocks, sanitize, type SpanTone, type Style} from './term/render.j
 
 const HOST_V = 1;
 const MAX_FRAME = 4 * 1024 * 1024;
-const MODES = ['default', 'acceptEdits', 'plan', 'auto'];
+const MODES = ['default', 'acceptEdits', 'sandbox', 'plan', 'auto'];
 const OPEN_MS = 60_000;
 const RESULT_LINES = 3;
 const LINE_CHARS = 160;
@@ -109,7 +109,7 @@ export class ChatClient {
 		const where = [s(info['providerId'], 32), s(info['model'], 200), s(info['account'], 200)].filter(Boolean).join(' · ');
 		this.#lines(`${isRec(info['reattached']) ? 'Joined the chat open on the server' : 'Chat open'}: ${where} · ${s(info['projectDir'], 400)}`, 'muted');
 		await this.#history();
-		this.#lines('Type a message; /exit leaves the chat (it goes on in the server), /new starts a new one, /mode <default|acceptEdits|plan|auto>, Ctrl-C stops the answer', 'muted');
+		this.#lines('Type a message; /exit leaves the chat (it goes on in the server), /new starts a new one, /mode <default|acceptEdits|sandbox|plan|auto>, Ctrl-C stops the answer', 'muted');
 		return true;
 	}
 

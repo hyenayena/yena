@@ -9,6 +9,8 @@ import {withRemoteSettings} from './settings.js';
 import {doneError, remoteCommands, replaceRemote} from './remote.js';
 import {createBus, createLogger} from './host.js';
 import {createChatView, serverBuild} from './chat-view.js';
+import {sentHistory} from './sent-history.js';
+import {configDir} from '../store/paths.js';
 import {startClipboardBridge} from './clipboard.js';
 import {createNotifier, notifyOn, showNotice, watchFocus} from './notify.js';
 import type {FlowRequest} from '../../.modules/chat/src/open-flow.js';
@@ -65,7 +67,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	let reload = false;
 	const focus = process.stdin.isTTY && process.stdout.isTTY ? watchFocus(process.stdin, process.stdout) : undefined;
 	const notifier = createNotifier({show: showNotice, focused: () => focus?.focused(), on: () => notifyOn(d.dir)});
-	const chatView = createChatView(d.session, d.app, log.child('chat'), d.bannerNotes, notifier);
+	const chatView = createChatView(d.session, d.app, log.child('chat'), d.bannerNotes, notifier, sentHistory(configDir(), log.child('chat')));
 	const moduleView = createModuleUi(d.app, d.dir, log.child('modules'));
 	const fromServer = (catalog: unknown[]) => remoteCommands(catalog, run);
 	remote = fromServer(await d.app.requestCatalog());

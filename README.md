@@ -17,6 +17,8 @@ Then on the server `./yenapi pair`, and here `yena connect`: it asks for the cod
 
 When the chat's answer is ready, or it waits for a permission or an answer, and the window is not in front, the computer shows a notification (iTerm2, WezTerm and Ghostty show their own; otherwise macOS's or `notify-send`). In a terminal that does not report its focus only turns longer than 30 s do. Only the chat shown in the window counts. `notify off` turns it off, `notify test` sends one.
 
+The last 200 messages you sent (↑ and Ctrl+R in the chat) are kept between runs in the app's own folder (`sent.jsonl`, readable only by you). Delete the file to forget them.
+
 ## Develop
 - `bun install`, then `bun run modules`: core (the Ink app the console is) is built into the app from its repository at the commit `modules.lock.json` names, checked out in `.modules/core` (not committed). `YENA_MODULES_FROM=<folder>` clones from a local checkout (`<folder>/core`) instead; a `.modules/core` that is a link to a working checkout is left as it is.
 - `bun test`, `bun run typecheck`, `bun run build` (one binary in `dist/yena`).

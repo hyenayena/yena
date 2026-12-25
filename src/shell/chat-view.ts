@@ -13,6 +13,7 @@ import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
 import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
 import type {Notifier} from './notify.js';
+import type {SentHistory} from '../../.modules/chat/src/public-ui.js';
 import {saveFile} from '../../.modules/chat/src/file-save.js';
 import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
 import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
@@ -82,7 +83,7 @@ export async function serverBuild(session: LinkSession, app: App): Promise<Build
 	}
 }
 
-export function createChatView(session: LinkSession, app: App, log: Logger, bannerNotes?: BannerNotes, notifier?: Notifier): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
+export function createChatView(session: LinkSession, app: App, log: Logger, bannerNotes?: BannerNotes, notifier?: Notifier, sent?: SentHistory): (data: Record<string, unknown>, ctx: CommandContext) => Promise<void> {
 	resetHighlighterForTests(highlightImporter);
 	let chat: RemoteChat | undefined;
 	let ready: (c: RemoteChat) => void = () => {};
@@ -187,6 +188,7 @@ export function createChatView(session: LinkSession, app: App, log: Logger, bann
 			build,
 			// Updates offered: in the banner, drawn again when one comes.
 			...(bannerNotes && {bannerNotes}),
+			...(sent && {sentHistory: sent}),
 			// A module chat: the service binds its session; what the view shows of its agents is kept there.
 			...(req.profile && {profiles: remoteProfiles(openChat)}),
 			// A picture the model made: from the server into this computer's downloads.
