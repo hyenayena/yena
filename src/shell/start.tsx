@@ -23,6 +23,7 @@ import {APP_TITLE, setTerminalTitle} from '../../.modules/core/src/view/title.js
 import {loadPrefs} from '../../.modules/core/src/view/prefs.js';
 import {createInputProxy} from '../../.modules/core/src/mouse/input.js';
 import {createMouseTerminal} from '../../.modules/core/src/mouse/terminal.js';
+import {createScreen} from '../../.modules/core/src/view/screen.js';
 import {frameMetrics, startFrameMetrics} from '../../.modules/core/src/kit/frame-metrics.js';
 import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
 
@@ -114,6 +115,7 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 	};
 	const instance = render(<App_ registry={registry} log={log} mouse={mouse} input={proxy} alerts={[]} events={events} {...(build && {build})} {...(d.bannerNotes && {bannerNotes: d.bannerNotes})} />, {
 		...(proxy ? {stdin: proxy.stream as unknown as NodeJS.ReadStream} : {}),
+		stdout: createScreen(process.stdout),
 		exitOnCtrlC: false,
 		onRender: ({renderTime}: {renderTime: number}) => frameMetrics().render(renderTime),
 		alternateScreen: true,
