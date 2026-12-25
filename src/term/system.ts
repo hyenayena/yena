@@ -29,8 +29,11 @@ export function copyToClipboard(text: string): boolean {
 	return true;
 }
 
-/** The user's editor on `text` in a temporary file only they can read; the edited text, or undefined when it failed. */
-export async function editText(name: string, text: string): Promise<string | undefined> {
+/**
+ * The user's editor on `text` in a temporary file only they can read; the edited text. An editor that ends with an error
+ * (vi does after any command it did not know, `:wq` or not) loses nothing that was saved; with nothing saved it throws.
+ */
+export async function editText(name: string, text: string): Promise<string> {
 	const dir = mkdtempSync(path.join(os.tmpdir(), 'yena-edit-'));
 	const file = path.join(dir, path.basename(name));
 	try {
@@ -40,8 +43,9 @@ export async function editText(name: string, text: string): Promise<string | und
 		const argv = editor.split(/\s+/).filter(Boolean);
 		const p = Bun.spawn([...argv, file], {stdin: 'inherit', stdout: 'inherit', stderr: 'inherit'});
 		const code = await p.exited;
-		if (code !== 0) return undefined;
-		return readFileSync(file, 'utf8');
+		const edited = readFileSync(file, 'utf8');
+		if (code !== 0 && edited === text) throw new Error(`${argv[0]} ended with an error (${code}) and saved no changes`);
+		return edited;
 	} finally {
 		rmSync(dir, {recursive: true, force: true});
 	}

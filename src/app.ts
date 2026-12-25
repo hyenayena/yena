@@ -387,7 +387,7 @@ export class App {
 		try {
 			edited = await this.#ioOf(id).edit(name.replace(/[^A-Za-z0-9._-]/g, '_') || 'file.txt', text);
 		} catch (err) {
-			this.#note(`The editor could not start: ${(err as Error).message}`, 'error', id);
+			this.#note(`The text was not edited: ${(err as Error).message}`, 'error', id);
 		}
 		if (edited === undefined) {
 			this.#s.send({t: 'edited', id, q, cancel: true});
