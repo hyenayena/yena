@@ -4,6 +4,14 @@ import type {LinkSession, Message} from '../link/session.js';
 
 const MAX_FRAME = 4 * 1024 * 1024;
 
+function isHello(line: string): boolean {
+	try {
+		return (JSON.parse(line) as {t?: unknown} | null)?.t === 'hello';
+	} catch {
+		return false;
+	}
+}
+
 /**
  * The link's chat tunnel as the stream chat's host client talks over (chat/src/host/client.ts HostStream):
  * what it writes goes out as `chat` frames (NDJSON lines, in pieces that fit a link message), the host's
@@ -14,6 +22,7 @@ export class LinkChatStream extends EventEmitter {
 	#pending = '';
 	#inbound = '';
 	#destroyed = false;
+	#greeted = false;
 
 	constructor(session: LinkSession) {
 		super();
@@ -68,6 +77,11 @@ export class LinkChatStream extends EventEmitter {
 		if (m.more === true) return;
 		const line = this.#inbound;
 		this.#inbound = '';
+		// The link has one tunnel: what the host sent on the one before it may still arrive. This one starts with its hello.
+		if (!this.#greeted) {
+			if (!isHello(line)) return;
+			this.#greeted = true;
+		}
 		this.emit('data', Buffer.from(`${line}\n`, 'utf8'));
 	}
 }

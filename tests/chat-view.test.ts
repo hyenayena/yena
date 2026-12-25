@@ -3,6 +3,7 @@ import type {LinkSession} from '../src/link/session.js';
 import {LinkChatStream} from '../src/shell/chat-stream.js';
 import {App, type RunIo} from '../src/app.js';
 import {chatViewRequest, detailLines, remoteProfiles} from '../src/shell/chat-view.js';
+import {openOverStream, type HostStream} from '../.modules/chat/src/host/client.js';
 import {choiceLabel} from '../src/shell/io.js';
 
 test('the chat the server asks to show is checked as the chat host checks an open', () => {
@@ -95,6 +96,8 @@ test('the tunnel stream sends whole lines in link-sized pieces and gives the hos
 
 	const got: string[] = [];
 	s.on('data', (b: Buffer) => got.push(b.toString()));
+	s.handle({t: 'chat', line: '{"t":"hello","v":1}'});
+	expect(got.splice(0)).toEqual(['{"t":"hello","v":1}\n']);
 	s.handle({t: 'chat', line: '{"t":"op', more: true});
 	s.handle({t: 'chat', line: 'ened"}'});
 	expect(got).toEqual(['{"t":"opened"}\n']);
@@ -104,6 +107,51 @@ test('the tunnel stream sends whole lines in link-sized pieces and gives the hos
 	expect(closed).toBe(true);
 	expect(s.writable).toBe(false);
 	expect(s.write('x\n')).toBe(false);
+});
+
+test('a chat opened as the one before it opens: what that one still sends does not reach the new one', async () => {
+	// The server as the api and the chat host are: one tunnel, a new one replaces it, and each answer is on its way for a moment.
+	let route: LinkChatStream | undefined;
+	let tunnel = 0;
+	const reply = (...frames: object[]): void => {
+		for (const f of frames) setTimeout(() => route?.handle({t: 'chat', line: JSON.stringify(f)}), 5);
+	};
+	const snap = (sessionId: string) => ({state: 'idle', sessionId, needsNewSession: false, mode: 'default', plan: [], tasks: [], pendingPermissions: [], queued: [], commands: []});
+	const session = {
+		send: (m: {t: string; line?: string}) => {
+			if (m.t === 'chat.open') tunnel++;
+			if (m.t !== 'chat') return;
+			const f = JSON.parse(m.line!) as {t: string};
+			if (f.t === 'hello') reply({t: 'hello', v: 1});
+			// As the chat host does: more frames right behind the opened one.
+			if (f.t === 'open') reply({t: 'opened', info: {providerId: 'grok', projectDir: '/p', admits: ['user']}, snap: snap(`s${tunnel}`)}, {t: 'pin', name: 'p'}, {t: 'notice', text: 'late'});
+		},
+	} as unknown as LinkSession;
+	const notices: string[] = [];
+	const open = () => {
+		route = new LinkChatStream(session);
+		return openOverStream(route as unknown as HostStream, 'grok', {origin: 'user', fresh: true}, {notice: t => void notices.push(t)});
+	};
+	const first = await open();
+	expect(first.session.sessionId).toBe('s1');
+	first.close();
+	const second = await open();
+	expect(second.session.sessionId).toBe('s2');
+	expect(notices).toEqual([]);
+	second.close();
+});
+
+test('a new tunnel starts at the hello: the rest of a cut frame is dropped, a hello of another version is not', () => {
+	const s = new LinkChatStream({send: () => {}} as unknown as LinkSession);
+	const got: string[] = [];
+	s.on('data', (b: Buffer) => got.push(b.toString()));
+	s.handle({t: 'chat', line: 'e of a frame"}'});
+	s.handle({t: 'chat', line: 'null'});
+	s.handle({t: 'chat', line: '{"t":"snap"}'});
+	expect(got).toEqual([]);
+	s.handle({t: 'chat', line: '{"t":"hello","v":2}'});
+	s.handle({t: 'chat', line: '{"t":"snap"}'});
+	expect(got).toEqual(['{"t":"hello","v":2}\n', '{"t":"snap"}\n']);
 });
 
 test('the chat\'s code highlighter loads from the modules built into the app', async () => {
