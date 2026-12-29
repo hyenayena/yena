@@ -3,7 +3,8 @@ import type {LinkSession} from '../src/link/session.js';
 import {LinkChatStream} from '../src/shell/chat-stream.js';
 import {App, type RunIo} from '../src/app.js';
 import {chatViewRequest, detailLines, remoteProfiles} from '../src/shell/chat-view.js';
-import {openOverStream, type HostStream} from '../.modules/chat/src/host/client.js';
+import {openOverStream} from '../.modules/chat/src/host/client.js';
+import type {HostStream} from '../.modules/chat/src/host/remote-chat.js';
 import {choiceLabel} from '../src/shell/io.js';
 
 test('the chat the server asks to show is checked as the chat host checks an open', () => {

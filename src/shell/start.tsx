@@ -18,7 +18,7 @@ import type {App} from '../app.js';
 import type {LinkSession} from '../link/session.js';
 import App_ from '../../.modules/core/src/app.js';
 import {createRegistry} from '../../.modules/core/src/commands.js';
-import {NOTICE_TOPIC} from '../../.modules/core/src/app.js';
+import {NOTICE_TOPIC} from '../../.modules/core/src/app/notices.js';
 import {APP_TITLE, setTerminalTitle} from '../../.modules/core/src/view/title.js';
 import {loadPrefs} from '../../.modules/core/src/view/prefs.js';
 import {createInputProxy} from '../../.modules/core/src/mouse/input.js';

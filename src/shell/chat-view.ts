@@ -7,7 +7,8 @@ import {downloadsDir} from '../store/paths.js';
 import {highlightImporter} from './highlight-modules.js';
 import {listModules} from './module-ui.js';
 import {runChatView, type FlowRequest} from '../../.modules/chat/src/open-flow.js';
-import {openOverStream, type HostStream, type RemoteChat} from '../../.modules/chat/src/host/client.js';
+import {openOverStream} from '../../.modules/chat/src/host/client.js';
+import type {HostStream, RemoteChat} from '../../.modules/chat/src/host/remote-chat.js';
 import type {ChatProvider, DetailLine} from '../../.modules/chat/src/contract/provider.js';
 import {MODE_CYCLE} from '../../.modules/chat/src/contract/permission.js';
 import {resetHighlighterForTests} from '../../.modules/chat/src/ui/highlight.js';
@@ -15,7 +16,7 @@ import {readClientFrame} from '../../.modules/chat/src/host/wire.js';
 import type {Notifier} from './notify.js';
 import type {SentHistory} from '../../.modules/chat/src/public-ui.js';
 import {saveFile} from '../../.modules/chat/src/file-save.js';
-import type {ProfileStore} from '../../.modules/chat/src/profile-bindings.js';
+import type {ProfileStore} from '../../.modules/chat/src/profile-store.js';
 import type {BannerNotes} from '../../.modules/core/src/kit/banner.js';
 
 const isRec = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
