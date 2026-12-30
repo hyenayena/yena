@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 concurrency:
   group: release
@@ -20,14 +21,14 @@ jobs:
     # macOS: Bun builds every target from there, and the macOS binaries get their (ad-hoc) signature.
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: The tag is on main
         run: |
           git fetch --quiet origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Tag $GITHUB_REF_NAME is not on main: releases come from main"; exit 1; }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.5
       - name: The tag names the version in package.json
@@ -48,7 +49,13 @@ jobs:
           (umask 077; printf '%s\n' "$RELEASE_KEY_PEM" > "$key")
           YENA_RELEASE_KEY="$key" bun scripts/release.ts build
           rm -f "$key"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hyenayena/.github
+          path: .notes
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/release/"$VERSION"/* --title "Yena $VERSION" --notes "The Yena app $VERSION." --latest --verify-tag
+        run: |
+          node .notes/release/notes.mjs "$GITHUB_REPOSITORY" "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" dist/release/"$VERSION"/* --title "yena $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest --verify-tag
