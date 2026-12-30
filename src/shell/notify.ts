@@ -105,7 +105,7 @@ export const LONG_TURN_MS = 30_000;
 export type Notifier = {
 	/** Work that no window shows waits for the user: told also while they look at Yena, whose console may be closed. */
 	needed(text: string): void;
-	watch(chat: Pick<ChatController, 'state' | 'title' | 'catchingUp' | 'subscribe'>): () => void;
+	watch(chat: Pick<ChatController, 'state' | 'title' | 'catchingUp' | 'eventAt' | 'subscribe'>): () => void;
 };
 
 export function createNotifier(d: {show: (title: string, text: string) => void; focused: () => boolean | undefined; on: () => boolean; now?: () => number}): Notifier {
@@ -125,7 +125,7 @@ export function createNotifier(d: {show: (title: string, text: string) => void; 
 			};
 			return chat.subscribe((e: ChatEvent) => {
 				if (e.type === 'state') {
-					if (e.state === 'running') since ??= now();
+					if (e.state === 'running') since ??= chat.eventAt ?? now();
 				} else if (e.type === 'permission-requested') {
 					tell(e.request.kind === 'question' ? 'Has a question for you' : `Waits for your permission: ${e.request.toolName}`);
 				} else if (e.type === 'turn-end') {
