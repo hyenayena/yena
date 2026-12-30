@@ -191,7 +191,7 @@ export class App {
 	/** Told after a fresh session (the server may have restarted: its commands may have changed). */
 	afterFresh: (() => void) | undefined;
 	/** A notice from the server (updates offered, …): `alert` when it came at the app's start. */
-	onNotice: ((n: {text: string; detail?: string; alert: boolean}) => void) | undefined;
+	onNotice: ((n: {text: string; detail?: string; alert: boolean; needs?: true}) => void) | undefined;
 
 	/** Cancels every run still going (the app is leaving: none is left running on the server for nobody). */
 	cancelAll(): void {
@@ -282,7 +282,7 @@ export class App {
 				const text = sanitize(String(m.text ?? '')).trim();
 				if (text === '') return;
 				const detail = typeof m.detail === 'string' ? sanitize(m.detail).trim() : '';
-				return this.onNotice?.({text, ...(detail !== '' && {detail}), alert: m.alert === true});
+				return this.onNotice?.({text, ...(detail !== '' && {detail}), alert: m.alert === true, ...(m.needs === true && {needs: true as const})});
 			}
 			default:
 				// Channels this version does not show (modules) and newer messages: ignored.

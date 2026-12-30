@@ -142,8 +142,10 @@ test('a server notice reaches the app\'s console, its text made safe; an empty o
 	app.handle({t: 'notice', text: 'Updates: chat 0.8.0\x1b[2J', detail: 'mod update', alert: true});
 	app.handle({t: 'notice', text: ' '});
 	app.handle({t: 'notice', text: 'later'});
+	app.handle({t: 'notice', text: 'Plans waits', needs: true});
 	expect(got).toEqual([
 		{text: 'Updates: chat 0.8.0', detail: 'mod update', alert: true},
 		{text: 'later', alert: false},
+		{text: 'Plans waits', alert: false, needs: true},
 	]);
 });

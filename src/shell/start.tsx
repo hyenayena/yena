@@ -36,7 +36,7 @@ export type ShellDeps = {
 	/** Updates the banner offers (the server's at the start, the app's own): the console's and the chat's banner. */
 	bannerNotes?: BannerNotes;
 	/** Called once the shell can show notices: hands back the function that shows one. */
-	ready?: (notice: (text: string, detail?: string) => void) => void;
+	ready?: (notice: (text: string, detail?: string, needs?: boolean) => void) => void;
 };
 
 /**
@@ -121,7 +121,10 @@ export async function runShell(d: ShellDeps): Promise<{reload: boolean}> {
 		alternateScreen: true,
 		incrementalRendering: true,
 	});
-	d.ready?.((text, detail) => events.emit(NOTICE_TOPIC, {text, ...(detail && {detail})}));
+	d.ready?.((text, detail, needs) => {
+		events.emit(NOTICE_TOPIC, {text, ...(detail && {detail})});
+		if (needs) notifier.needed(text);
+	});
 	try {
 		await instance.waitUntilExit();
 	} finally {

@@ -102,11 +102,18 @@ export const setNotify = (dir: string, on: boolean): void => writePrivate(fileIn
 /** With no focus reports only a turn this long is worth a notification: the user has likely gone to something else. */
 export const LONG_TURN_MS = 30_000;
 
-export type Notifier = {watch(chat: Pick<ChatController, 'state' | 'title' | 'catchingUp' | 'subscribe'>): () => void};
+export type Notifier = {
+	/** Work that no window shows waits for the user: told also while they look at Yena, whose console may be closed. */
+	needed(text: string): void;
+	watch(chat: Pick<ChatController, 'state' | 'title' | 'catchingUp' | 'subscribe'>): () => void;
+};
 
 export function createNotifier(d: {show: (title: string, text: string) => void; focused: () => boolean | undefined; on: () => boolean; now?: () => number}): Notifier {
 	const now = d.now ?? Date.now;
 	return {
+		needed(text) {
+			if (d.on()) d.show('Yena', text);
+		},
 		watch(chat) {
 			let since = chat.state === 'running' ? now() : undefined;
 			const tell = (text: string) => {

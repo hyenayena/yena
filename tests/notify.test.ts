@@ -38,6 +38,16 @@ test('told when the window is not looked at: the answer, a permission, a questio
 	expect(shown.length).toBe(3);
 });
 
+test('work that waits for the user is told whether they look at the window or not', () => {
+	const shown: string[][] = [];
+	let on = true;
+	const n = createNotifier({show: (...a) => shown.push(a), focused: () => true, on: () => on});
+	n.needed('Plans waits');
+	on = false;
+	n.needed('no');
+	expect(shown).toEqual([['Yena', 'Plans waits']]);
+});
+
 test('a terminal without focus reports: only long turns', () => {
 	let now = 0;
 	let count = 0;
