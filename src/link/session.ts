@@ -6,6 +6,8 @@ export type Message = {t: string; [key: string]: unknown};
 
 /** The ui keeps what the api has not acknowledged for 5 minutes or 8 MiB: a chat message with pictures is up to 4 MiB (the api keeps 4 MiB). */
 export const LIMITS = {keepMs: 5 * 60_000, keepBytes: 8 * 1024 * 1024, ackEvery: 64, ackMs: 1000, helloMs: 5000} as const;
+/** The connection is asked for a sign of life when it is silent, and at once after the computer slept: a cut one often looks whole. */
+export const ALIVE = {tickMs: 1000, quietMs: 20_000, answerMs: 8000, sleptMs: 10_000, wakeAnswerMs: 3000};
 const BACKOFF_MS = [500, 1000, 2000, 4000, 8000, 15_000];
 
 export type Status =
@@ -50,6 +52,10 @@ export class LinkSession {
 	#stopped = false;
 	#loop: Promise<void> | undefined;
 	#connected: (() => void)[] = [];
+	#watch: ReturnType<typeof setInterval> | undefined;
+	#askedAt: number | undefined;
+	#answerMs = 0;
+	#retryNow: (() => void) | undefined;
 	api = '';
 
 	constructor(deps: SessionDeps) {
@@ -74,10 +80,35 @@ export class LinkSession {
 			this.#firstStatus = off;
 		});
 		this.#loop ??= this.#run();
+		this.#watch ??= this.#watchLife();
 		return first;
 	}
 
 	#firstStatus: ((s: Status) => void) | undefined;
+
+	#watchLife(): ReturnType<typeof setInterval> {
+		let last = Date.now();
+		const timer = setInterval(() => {
+			const now = Date.now();
+			const slept = now - last >= ALIVE.sleptMs;
+			last = now;
+			if (this.#stopped) return clearInterval(timer);
+			if (slept) this.#retryNow?.();
+			const socket = this.#conn?.socket;
+			if (!socket) return void (this.#askedAt = undefined);
+			if (this.#askedAt !== undefined && socket.heardAt >= this.#askedAt) this.#askedAt = undefined;
+			if (slept || (this.#askedAt === undefined && now - socket.heardAt >= ALIVE.quietMs)) {
+				this.#askedAt = now;
+				this.#answerMs = slept ? ALIVE.wakeAnswerMs : ALIVE.answerMs;
+				socket.ping();
+			} else if (this.#askedAt !== undefined && now - this.#askedAt >= this.#answerMs) {
+				this.#askedAt = undefined;
+				socket.drop();
+			}
+		}, ALIVE.tickMs);
+		timer.unref?.();
+		return timer;
+	}
 
 	#status(s: Status): void {
 		this.#firstStatus?.(s);
@@ -103,7 +134,13 @@ export class LinkSession {
 				const ms = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)] as number;
 				attempt++;
 				this.#status({state: 'waiting', ms, reason: e.message});
-				await (this.#deps.sleep ?? (t => new Promise(r => setTimeout(r, t))))(ms);
+				let woken = false;
+				await Promise.race([
+					(this.#deps.sleep ?? (t => new Promise(r => setTimeout(r, t))))(ms),
+					new Promise<void>(r => (this.#retryNow = () => ((woken = true), r()))),
+				]);
+				this.#retryNow = undefined;
+				if (woken) attempt = 0;
 				continue;
 			}
 			const code = await closed;
@@ -255,6 +292,7 @@ export class LinkSession {
 
 	stop(): void {
 		this.#stopped = true;
+		clearInterval(this.#watch);
 		if (this.#ackTimer) clearTimeout(this.#ackTimer);
 		const c = this.#conn;
 		this.#conn = undefined;

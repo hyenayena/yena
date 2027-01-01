@@ -1,6 +1,9 @@
+// Bun's own socket can do what the common type does not tell of.
+type BunSocket = WebSocket & {ping(): void; terminate(): void};
+
 /** One WebSocket to the api's /ui: binary messages in order, awaitable reads with deadlines, the close code. */
 export class LinkSocket {
-	readonly #ws: WebSocket;
+	readonly #ws: BunSocket;
 	readonly #items: Buffer[] = [];
 	#waiter: (() => void) | undefined;
 	closeCode: number | undefined;
@@ -8,11 +11,17 @@ export class LinkSocket {
 	/** Set once reads are streamed instead of awaited (the session). */
 	onMessage: ((b: Buffer) => void) | undefined;
 	onClose: ((code: number) => void) | undefined;
+	/** When something last came from the server (a message, a ping or the answer to one). */
+	heardAt = Date.now();
 
 	private constructor(ws: WebSocket) {
-		this.#ws = ws;
+		this.#ws = ws as BunSocket;
 		ws.binaryType = 'arraybuffer';
+		const heard = () => void (this.heardAt = Date.now());
+		ws.addEventListener('ping' as 'message', heard);
+		ws.addEventListener('pong' as 'message', heard);
 		ws.onmessage = e => {
+			heard();
 			if (typeof e.data === 'string') return this.close(1003);
 			const b = Buffer.from(e.data as ArrayBuffer);
 			if (this.onMessage) this.onMessage(b);
@@ -87,6 +96,16 @@ export class LinkSocket {
 
 	send(b: Uint8Array): void {
 		if (!this.closed) this.#ws.send(new Uint8Array(b));
+	}
+
+	/** Asks the server for a sign of life: it answers a ping at once. */
+	ping(): void {
+		if (!this.closed) this.#ws.ping();
+	}
+
+	/** Drops a connection whose other end is gone: a common close would wait for its answer. */
+	drop(): void {
+		if (!this.closed) this.#ws.terminate();
 	}
 
 	close(code = 1000): void {

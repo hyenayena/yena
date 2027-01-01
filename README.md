@@ -17,6 +17,8 @@ Then on the server `./yenapi pair`, and here `yena connect`: it asks for the cod
 
 When the chat's answer is ready, or it waits for a permission or an answer, and the window is not in front, the computer shows a notification (iTerm2, WezTerm and Ghostty show their own; otherwise macOS's or `notify-send`). In a terminal that does not report its focus only turns longer than 30 s do. Only the chat shown in the window counts. `notify off` turns it off, `notify test` sends one.
 
+The console can be closed, and the computer can sleep: chats go on in the server. The next `yena` opens the chat that is at work, or that finished meanwhile, with its whole turn. After a sleep the app finds the lost connection within a few seconds, joins again and shows what it missed at once.
+
 The last 200 messages you sent (↑ and Ctrl+R in the chat) are kept between runs in the app's own folder (`sent.jsonl`, readable only by you). Delete the file to forget them.
 
 ## Develop

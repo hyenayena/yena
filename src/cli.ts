@@ -437,7 +437,7 @@ async function cmdConsole(): Promise<void> {
 
 async function cmdShell(p: Pairing): Promise<void> {
 	const holder: {current?: App} = {};
-	let notice: ((text: string, detail?: string) => void) | undefined;
+	let notice: ((text: string, detail?: string, needs?: boolean) => void) | undefined;
 	let away = false;
 	const session = await openSession(p, holder, s => {
 		if (s.state === 'waiting' && !away) {
@@ -455,11 +455,11 @@ async function cmdShell(p: Pairing): Promise<void> {
 	// Updates offered at the start (the server's report, the app's own) go in the banner; later notices wait until the
 	// console can show them.
 	const bannerNotes = createBannerNotes();
-	const early: {text: string; detail?: string}[] = [];
-	app.onNotice = ({text, detail, alert}) => {
-		const n = {text, ...(detail !== undefined && {detail})};
+	const early: {text: string; detail?: string; needs?: true}[] = [];
+	app.onNotice = ({text, detail, alert, needs}) => {
+		const n = {text, ...(needs && {needs}), ...(detail !== undefined && {detail})};
 		if (alert) bannerNotes.add(n);
-		else if (notice) notice(text, detail);
+		else if (notice) notice(text, detail, needs);
 		else early.push(n);
 	};
 	say(`Connecting to ${p.name} (${p.url})…`, 'muted');
@@ -477,7 +477,7 @@ async function cmdShell(p: Pairing): Promise<void> {
 		bannerNotes,
 		ready: n => {
 			notice = n;
-			for (const e of early.splice(0)) n(e.text, e.detail);
+			for (const e of early.splice(0)) n(e.text, e.detail, e.needs);
 			void backgroundUpdate({version: VERSION, stateFile: path.join(dir, 'update.json')}).then(note => note && bannerNotes.add({text: note}));
 		},
 	});
